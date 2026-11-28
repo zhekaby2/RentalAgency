@@ -1,37 +1,46 @@
 package db;
 
+import exception.DatabaseException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.util.stream.Collectors;
 
 public class DatabaseInitializer {
+    private static final Logger LOGGER = LoggerFactory.getLogger(DatabaseInitializer.class);
+    private static final String SCHEMA_FILE = "schema.sql";
+
+    private DatabaseInitializer() {}
 
     public static void init() {
         try (Connection connection = DatabaseConnection.getConnection();
-             Statement stmt = connection.createStatement()) {
+             Statement statement = connection.createStatement()) {
 
-            // Читаем файл schema.sql из ресурсов
-            InputStream is = DatabaseInitializer.class.getClassLoader().getResourceAsStream("schema.sql");
-            if (is == null) {
-                throw new RuntimeException("Файл schema.sql не найден в resources");
+            InputStream inputStream = DatabaseInitializer.class.getClassLoader().getResourceAsStream(SCHEMA_FILE);
+            if (inputStream == null) {
+                throw new DatabaseException("Schema file not found: " + SCHEMA_FILE, null);
             }
 
-            String sql = new BufferedReader(new InputStreamReader(is))
-                    .lines().collect(Collectors.joining("\n"));
+            String sqlScript;
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))) {
+                sqlScript = reader.lines().collect(Collectors.joining("\n"));
+            }
 
-            // Выполняем SQL-скрипт (разбиваем по точке с запятой)
-            for (String query : sql.split(";")) {
+            for (String query : sqlScript.split(";")) {
                 if (!query.trim().isEmpty()) {
-                    stmt.execute(query);
+                    statement.execute(query);
                 }
             }
-            System.out.println("База данных успешно инициализирована.");
+            LOGGER.info("Database initialized successfully.");
 
-        } catch (Exception e) {
-            throw new RuntimeException("Ошибка инициализации БД", e);
+        } catch (Exception exception) {
+            throw new DatabaseException("Failed to initialize database", exception);
         }
     }
 }

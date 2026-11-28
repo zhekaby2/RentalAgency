@@ -2,92 +2,93 @@ package dao.impl;
 
 import dao.OwnerDao;
 import db.DatabaseConnection;
+import exception.DatabaseException;
 import model.Owner;
 
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 public class JdbcOwnerDao implements OwnerDao {
+    private static final String INSERT_OWNER_SQL = "INSERT INTO owners (full_name, phone) VALUES (?, ?)";
+    private static final String SELECT_OWNER_BY_ID_SQL = "SELECT id, full_name, phone FROM owners WHERE id = ?";
+    private static final String SELECT_ALL_OWNERS_SQL = "SELECT id, full_name, phone FROM owners ORDER BY full_name";
+    private static final String UPDATE_OWNER_SQL = "UPDATE owners SET full_name = ?, phone = ? WHERE id = ?";
+    private static final String DELETE_OWNER_SQL = "DELETE FROM owners WHERE id = ?";
 
     @Override
     public void create(Owner owner) {
-        String sql = "INSERT INTO owners (full_name, phone) VALUES (?, ?)";
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql)) {
-            pstmt.setString(1, owner.getFullName());
-            pstmt.setString(2, owner.getPhone());
-            pstmt.executeUpdate();
-        } catch (SQLException e) {
-            throw new RuntimeException("Ошибка при создании хозяина", e);
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(INSERT_OWNER_SQL)) {
+            statement.setString(1, owner.getFullName());
+            statement.setString(2, owner.getPhone());
+            statement.executeUpdate();
+        } catch (SQLException exception) {
+            throw new DatabaseException("Failed to create owner", exception);
         }
     }
 
     @Override
-    public Owner findById(int id) {
-        String sql = "SELECT * FROM owners WHERE id = ?";
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql)) {
-            pstmt.setInt(1, id);
-            try (ResultSet rs = pstmt.executeQuery()) {
-                if (rs.next()) {
-                    return mapResultSetToOwner(rs);
+    public Optional<Owner> findById(int id) {
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(SELECT_OWNER_BY_ID_SQL)) {
+            statement.setInt(1, id);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (resultSet.next()) {
+                    return Optional.of(mapResultSetToOwner(resultSet));
                 }
             }
-        } catch (SQLException e) {
-            throw new RuntimeException("Ошибка при поиске хозяина", e);
+        } catch (SQLException exception) {
+            throw new DatabaseException("Failed to find owner by id", exception);
         }
-        return null;
+        return Optional.empty();
     }
 
     @Override
     public List<Owner> findAll() {
         List<Owner> owners = new ArrayList<>();
-        String sql = "SELECT * FROM owners ORDER BY full_name";
-        try (Connection conn = DatabaseConnection.getConnection();
-             Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(sql)) {
-            while (rs.next()) {
-                owners.add(mapResultSetToOwner(rs));
+        try (Connection connection = DatabaseConnection.getConnection();
+             Statement statement = connection.createStatement();
+             ResultSet resultSet = statement.executeQuery(SELECT_ALL_OWNERS_SQL)) {
+            while (resultSet.next()) {
+                owners.add(mapResultSetToOwner(resultSet));
             }
-        } catch (SQLException e) {
-            throw new RuntimeException("Ошибка при получении списка хозяев", e);
+        } catch (SQLException exception) {
+            throw new DatabaseException("Failed to retrieve all owners", exception);
         }
         return owners;
     }
 
     @Override
     public void update(Owner owner) {
-        String sql = "UPDATE owners SET full_name = ?, phone = ? WHERE id = ?";
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql)) {
-            pstmt.setString(1, owner.getFullName());
-            pstmt.setString(2, owner.getPhone());
-            pstmt.setInt(3, owner.getId());
-            pstmt.executeUpdate();
-        } catch (SQLException e) {
-            throw new RuntimeException("Ошибка при обновлении хозяина", e);
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(UPDATE_OWNER_SQL)) {
+            statement.setString(1, owner.getFullName());
+            statement.setString(2, owner.getPhone());
+            statement.setInt(3, owner.getId());
+            statement.executeUpdate();
+        } catch (SQLException exception) {
+            throw new DatabaseException("Failed to update owner", exception);
         }
     }
 
     @Override
     public void delete(int id) {
-        String sql = "DELETE FROM owners WHERE id = ?";
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql)) {
-            pstmt.setInt(1, id);
-            pstmt.executeUpdate();
-        } catch (SQLException e) {
-            throw new RuntimeException("Ошибка при удалении хозяина", e);
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(DELETE_OWNER_SQL)) {
+            statement.setInt(1, id);
+            statement.executeUpdate();
+        } catch (SQLException exception) {
+            throw new DatabaseException("Failed to delete owner", exception);
         }
     }
 
-    // Вспомогательный метод для маппинга (преобразования строки БД в объект Java)
-    private Owner mapResultSetToOwner(ResultSet rs) throws SQLException {
-        return new Owner(
-                rs.getInt("id"),
-                rs.getString("full_name"),
-                rs.getString("phone")
-        );
+    private Owner mapResultSetToOwner(ResultSet resultSet) throws SQLException {
+        Owner owner = new Owner();
+        owner.setId(resultSet.getInt("id"));
+        owner.setFullName(resultSet.getString("full_name"));
+        owner.setPhone(resultSet.getString("phone"));
+        return owner;
     }
 }
