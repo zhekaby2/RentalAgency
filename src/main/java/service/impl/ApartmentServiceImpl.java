@@ -45,12 +45,14 @@ public class ApartmentServiceImpl implements ApartmentService {
     }
 
     // Бизнес-логика: валидация данных
+    private static final int MIN_ROOMS = 1;
+
     private void validateApartment(Apartment apartment) {
         if (apartment.getAddress() == null || apartment.getAddress().trim().isEmpty()) {
             throw new ValidationException("Адрес квартиры не может быть пустым");
         }
-        if (apartment.getRooms() <= 0) {
-            throw new ValidationException("Количество комнат должно быть больше нуля");
+        if (apartment.getRooms() < MIN_ROOMS) {
+            throw new ValidationException("Количество комнат должно быть не менее " + MIN_ROOMS);
         }
         if (apartment.getPricePerDay() == null || apartment.getPricePerDay().compareTo(BigDecimal.ZERO) <= 0) {
             throw new ValidationException("Цена за сутки должна быть положительной");
