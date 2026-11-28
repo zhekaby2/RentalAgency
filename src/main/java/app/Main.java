@@ -1,15 +1,14 @@
 package app;
 
-import dao.ApartmentDao;
-import dao.OwnerDao;
 import dao.impl.JdbcApartmentDao;
-import dao.impl.JdbcOwnerDao;
 import db.DatabaseInitializer;
+import exception.ValidationException;
 import model.Apartment;
 import model.ApartmentStatus;
-import model.Owner;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import service.ApartmentService;
+import service.impl.ApartmentServiceImpl;
 
 import java.math.BigDecimal;
 
@@ -19,25 +18,35 @@ public class Main {
     public static void main(String[] args) {
         DatabaseInitializer.init();
 
-        OwnerDao ownerDao = new JdbcOwnerDao();
-        Owner owner = new Owner();
-        owner.setFullName("Иван Иванов");
-        owner.setPhone("+375291234567");
-        ownerDao.create(owner);
-        LOGGER.info("Owner created.");
+        // Собираем приложение (ручной DI)
+        ApartmentService apartmentService = new ApartmentServiceImpl(new JdbcApartmentDao());
 
-        ApartmentDao apartmentDao = new JdbcApartmentDao();
+        // Тест 1: Успешное создание
         Apartment apartment = new Apartment();
         apartment.setOwnerId(1);
         apartment.setAddress("г. Минск, ул. Ленина 10");
         apartment.setRooms(2);
         apartment.setPricePerDay(new BigDecimal("50.00"));
         apartment.setStatus(ApartmentStatus.FREE);
-        apartmentDao.create(apartment);
-        LOGGER.info("Apartment created.");
+
+        apartmentService.createApartment(apartment);
+        LOGGER.info("Apartment created successfully.");
+
+        // Тест 2: Проверка валидации (должно выбросить ошибку)
+        try {
+            Apartment invalidApartment = new Apartment();
+            invalidApartment.setOwnerId(1);
+            invalidApartment.setAddress(""); // Пустой адрес
+            invalidApartment.setRooms(-1);   // Отрицательные комнаты
+            invalidApartment.setPricePerDay(new BigDecimal("-10.00")); // Отрицательная цена
+
+            apartmentService.createApartment(invalidApartment);
+        } catch (ValidationException exception) {
+            LOGGER.warn("Validation caught: {}", exception.getMessage());
+        }
 
         LOGGER.info("All apartments:");
-        for (Apartment a : apartmentDao.findAll()) {
+        for (Apartment a : apartmentService.getAllApartments()) {
             LOGGER.info(a.toString());
         }
     }
