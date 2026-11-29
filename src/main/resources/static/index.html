@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Агентство недвижимости</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f4f4; }
+        .container { max-width: 900px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 10px; border: 1px solid #ddd; text-align: left; }
+        th { background-color: #007bff; color: white; }
+        .form-group { margin-bottom: 10px; }
+        input, select { padding: 8px; width: 100%; box-sizing: border-box; margin-top: 5px; }
+        button { padding: 10px 15px; background-color: #28a745; color: white; border: none; cursor: pointer; border-radius: 4px; }
+        button:hover { background-color: #218838; }
+        .error { color: red; margin-top: 10px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h2>База квартир</h2>
+
+    <div style="background: #f9f9f9; padding: 15px; border-radius: 5px; margin-bottom: 20px;">
+        <h3>Добавить квартиру</h3>
+        <div class="form-group">
+            <input type="number" id="ownerId" placeholder="ID хозяина (например, 1)" value="1">
+        </div>
+        <div class="form-group">
+            <input type="text" id="address" placeholder="Адрес">
+        </div>
+        <div class="form-group">
+            <input type="number" id="rooms" placeholder="Количество комнат">
+        </div>
+        <div class="form-group">
+            <input type="number" id="price" placeholder="Цена за сутки" step="0.01">
+        </div>
+        <button onclick="addApartment()">Добавить</button>
+        <div id="errorMessage" class="error"></div>
+    </div>
+
+    <table>
+        <thead>
+        <tr>
+            <th>ID</th>
+            <th>Адрес</th>
+            <th>Комнат</th>
+            <th>Цена/сутки</th>
+            <th>Статус</th>
+            <th>Действия</th>
+        </tr>
+        </thead>
+        <tbody id="apartmentsTableBody"></tbody>
+    </table>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', loadApartments);
+
+    function loadApartments() {
+        fetch('/api/apartments')
+            .then(response => response.json())
+            .then(data => {
+                const tbody = document.getElementById('apartmentsTableBody');
+                tbody.innerHTML = ''; // Безопасно очищаем таблицу перед перерисовкой
+
+                data.forEach(apartment => {
+                    const tr = document.createElement('tr');
+
+                    const tdId = document.createElement('td');
+                    tdId.textContent = apartment.id;
+
+                    const tdAddress = document.createElement('td');
+                    tdAddress.textContent = apartment.address;
+
+                    const tdRooms = document.createElement('td');
+                    tdRooms.textContent = apartment.rooms;
+
+                    const tdPrice = document.createElement('td');
+                    tdPrice.textContent = apartment.pricePerDay;
+
+                    const tdStatus = document.createElement('td');
+                    tdStatus.textContent = apartment.status;
+
+                    const tdActions = document.createElement('td');
+                    const btnDelete = document.createElement('button');
+                    btnDelete.textContent = 'Удалить';
+                    btnDelete.style.backgroundColor = '#dc3545';
+                    btnDelete.onclick = () => deleteApartment(apartment.id);
+                    tdActions.appendChild(btnDelete);
+
+                    tr.appendChild(tdId);
+                    tr.appendChild(tdAddress);
+                    tr.appendChild(tdRooms);
+                    tr.appendChild(tdPrice);
+                    tr.appendChild(tdStatus);
+                    tr.appendChild(tdActions);
+
+                    tbody.appendChild(tr);
+                });
+            })
+            .catch(error => console.error('Ошибка при загрузке:', error));
+    }
+
+    function addApartment() {
+        const ownerIdValue = document.getElementById('ownerId').value;
+        const addressValue = document.getElementById('address').value;
+        const roomsValue = document.getElementById('rooms').value;
+        const priceValue = document.getElementById('price').value;
+        const errorDiv = document.getElementById('errorMessage');
+
+        errorDiv.innerText = '';
+
+        if (!ownerIdValue || !addressValue.trim() || !roomsValue || !priceValue) {
+            errorDiv.innerText = 'Пожалуйста, заполните все поля.';
+            return;
+        }
+
+        const apartmentData = {
+            ownerId: parseInt(ownerIdValue),
+            address: addressValue.trim(),
+            rooms: parseInt(roomsValue),
+            pricePerDay: parseFloat(priceValue),
+            status: "FREE"
+        };
+
+        fetch('/api/apartments', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(apartmentData)
+        })
+            .then(response => {
+                if (response.ok) {
+                    document.getElementById('address').value = '';
+                    document.getElementById('rooms').value = '';
+                    document.getElementById('price').value = '';
+                    loadApartments();
+                } else {
+                    return response.text().then(text => { throw new Error(text); });
+                }
+            })
+            .catch(error => {
+                errorDiv.innerText = "Ошибка: " + error.message;
+            });
+    }
+
+    function deleteApartment(id) {
+        if (confirm('Вы уверены, что хотите удалить квартиру?')) {
+            fetch(`/api/apartments/${id}`, {
+                method: 'DELETE'
+            })
+                .then(response => {
+                    if (response.ok) {
+                        loadApartments();
+                    } else {
+                        alert('Ошибка при удалении');
+                    }
+                });
+        }
+    }
+</script>
+</body>
+</html>
