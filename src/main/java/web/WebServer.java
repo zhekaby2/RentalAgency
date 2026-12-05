@@ -11,6 +11,8 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.util.concurrent.Executors;
+import service.ContractService;
+import web.handlers.ContractHandler;
 
 public class WebServer {
     private static final Logger LOGGER = LoggerFactory.getLogger(WebServer.class);
@@ -24,16 +26,20 @@ public class WebServer {
 
     private final int port;
     private final ApartmentService apartmentService;
+    private final ContractService contractService;
 
-    public WebServer(int port, ApartmentService apartmentService) {
+    public WebServer(int port, ApartmentService apartmentService, ContractService contractService) {
         this.port = port;
         this.apartmentService = apartmentService;
+        this.contractService = contractService;
     }
 
     public void start() throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress(port), BACKLOG_SIZE);
 
         server.createContext(API_APARTMENTS_PATH, new ApartmentHandler(apartmentService));
+//!!!!!!!!!!!!!
+        server.createContext("/api/contracts", new ContractHandler(contractService, apartmentService));
 
         server.createContext(ROOT_PATH, exchange -> {
             String path = exchange.getRequestURI().getPath();
