@@ -26,8 +26,8 @@
     <h2>Агентство недвижимости</h2>
 
     <div class="tabs">
-        <div class="tab active" onclick="switchTab('apartments')">Квартиры</div>
-        <div class="tab" onclick="switchTab('contracts')">Договоры</div>
+        <div class="tab active" onclick="switchTab('apartments', this)">Квартиры</div>
+        <div class="tab" onclick="switchTab('contracts', this)">Договоры</div>
     </div>
 
     <!-- ВКЛАДКА КВАРТИРЫ -->
@@ -70,17 +70,37 @@
 </div>
 
 <script>
+    // Подписи статусов для пользователя (в БД и в JSON хранятся имена FREE / RENTED)
+    const STATUS_LABELS = { FREE: 'Свободна', RENTED: 'Арендована' };
+
     document.addEventListener('DOMContentLoaded', () => {
         loadApartments();
         loadContracts();
         loadApartmentsForDropdown();
     });
 
-    function switchTab(tabName) {
+    function switchTab(tabName, tabElement) {
         document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
         document.querySelectorAll('.content').forEach(c => c.classList.remove('active'));
-        event.target.classList.add('active');
+        tabElement.classList.add('active');
         document.getElementById('tab-' + tabName).classList.add('active');
+    }
+
+    // Создаёт ячейку таблицы. textContent вставляет данные как обычный текст,
+    // поэтому HTML или скрипт, введённый пользователем, не выполнится (защита от XSS).
+    function createCell(text) {
+        const td = document.createElement('td');
+        td.textContent = text;
+        return td;
+    }
+
+    // Сервер присылает ошибки в виде {"error": "текст"}. Достаём текст и показываем пользователю.
+    function throwServerError(res) {
+        return res.text().then(text => {
+            let message = text;
+            try { message = JSON.parse(text).error || text; } catch (e) { /* пришёл не JSON, показываем как есть */ }
+            throw new Error(message);
+        });
     }
 
     // --- КВАРТИРЫ ---
@@ -90,23 +110,59 @@
             tbody.innerHTML = '';
             data.forEach(apt => {
                 const tr = document.createElement('tr');
-                tr.innerHTML = `<td>${apt.id}</td><td>${apt.address}</td><td>${apt.rooms}</td><td>${apt.pricePerDay}</td><td>${apt.status}</td>
-                                    <td><button onclick="deleteApartment(${apt.id})" style="background:#dc3545;">Удалить</button></td>`;
+                tr.appendChild(createCell(apt.id));
+                tr.appendChild(createCell(apt.address));
+                tr.appendChild(createCell(apt.rooms));
+                tr.appendChild(createCell(apt.pricePerDay));
+                tr.appendChild(createCell(STATUS_LABELS[apt.status] || apt.status));
+
+                const actionCell = document.createElement('td');
+                const deleteButton = document.createElement('button');
+                deleteButton.textContent = 'Удалить';
+                deleteButton.style.background = '#dc3545';
+                deleteButton.onclick = () => deleteApartment(apt.id);
+                actionCell.appendChild(deleteButton);
+                tr.appendChild(actionCell);
+
                 tbody.appendChild(tr);
             });
         });
     }
 
     function addApartment() {
+        // Статус не отправляем: новую квартиру сервер всегда создаёт свободной
         const data = {
             ownerId: parseInt(document.getElementById('ownerId').value),
             address: document.getElementById('address').value,
             rooms: parseInt(document.getElementById('rooms').value),
-            pricePerDay: parseFloat(document.getElementById('price').value),
-            status: "FREE"
+            pricePerDay: parseFloat(document.getElementById('price').value)
         };
         fetch('/api/apartments', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) })
-            .then(res => { if (res.ok) { loadApartments(); loadApartmentsForDropdown(); } else return res.text().then(t => { throw new Error(t); }); })
+            .then(res => {
+                if (res.ok) {
+                    loadApartments();
+                    loadApartmentsForDropdown();
+                    document.getElementById('errorMessageApt').innerText = '';
+                    document.getElementById('address').value = '';
+                    document.getElementById('rooms').value = '';
+                    document.getElementById('price').value = '';
+                } else return throwServerError(res);
+            })
+            .catch(err => document.getElementById('errorMessageApt').innerText = err.message);
+    }
+
+    function deleteApartment(id) {
+        if (!confirm('Удалить квартиру ' + id + '?')) {
+            return;
+        }
+        fetch('/api/apartments/' + id, { method: 'DELETE' })
+            .then(res => {
+                if (res.ok) {
+                    loadApartments();
+                    loadApartmentsForDropdown();
+                    document.getElementById('errorMessageApt').innerText = '';
+                } else return throwServerError(res);
+            })
             .catch(err => document.getElementById('errorMessageApt').innerText = err.message);
     }
 
@@ -117,7 +173,12 @@
             tbody.innerHTML = '';
             data.forEach(c => {
                 const tr = document.createElement('tr');
-                tr.innerHTML = `<td>${c.id}</td><td>${c.apartmentId}</td><td>${c.clientName}</td><td>${c.startDate}</td><td>${c.endDate}</td><td>${c.totalPrice}</td>`;
+                tr.appendChild(createCell(c.id));
+                tr.appendChild(createCell(c.apartmentId));
+                tr.appendChild(createCell(c.clientName));
+                tr.appendChild(createCell(c.startDate));
+                tr.appendChild(createCell(c.endDate));
+                tr.appendChild(createCell(c.totalPrice));
                 tbody.appendChild(tr);
             });
         });
@@ -150,18 +211,9 @@
                     loadApartments();
                     loadApartmentsForDropdown();
                     document.getElementById('errorMessageContract').innerText = '';
-                } else return res.text().then(t => { throw new Error(t); });
+                } else return throwServerError(res);
             })
             .catch(err => document.getElementById('errorMessageContract').innerText = err.message);
-    }
-
-    function deleteApartment(id) {
-        fetch('/api/apartments/' + id, { method: 'DELETE' })
-            .then(res => {
-                if (res.ok) { loadApartments(); loadApartmentsForDropdown(); }
-                else return res.text().then(t => { throw new Error(t); });
-            })
-            .catch(err => document.getElementById('errorMessageApt').innerText = err.message);
     }
 </script>
 </body>

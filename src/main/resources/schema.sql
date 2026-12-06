@@ -4,6 +4,10 @@ CREATE TABLE IF NOT EXISTS owners (
     phone TEXT NOT NULL
 );
 
+-- Владелец по умолчанию (пока в интерфейсе нет управления владельцами)
+INSERT OR IGNORE INTO owners (id, full_name, phone) VALUES (1, 'Иванов Иван Иванович', '+375 29 000-00-00');
+
+
 CREATE TABLE IF NOT EXISTS apartments (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     owner_id INTEGER NOT NULL,
