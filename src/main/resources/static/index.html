@@ -154,6 +154,15 @@
             })
             .catch(err => document.getElementById('errorMessageContract').innerText = err.message);
     }
+
+    function deleteApartment(id) {
+        fetch('/api/apartments/' + id, { method: 'DELETE' })
+            .then(res => {
+                if (res.ok) { loadApartments(); loadApartmentsForDropdown(); }
+                else return res.text().then(t => { throw new Error(t); });
+            })
+            .catch(err => document.getElementById('errorMessageApt').innerText = err.message);
+    }
 </script>
 </body>
 </html>

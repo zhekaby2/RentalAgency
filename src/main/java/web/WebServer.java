@@ -38,7 +38,7 @@ public class WebServer {
         HttpServer server = HttpServer.create(new InetSocketAddress(port), BACKLOG_SIZE);
 
         server.createContext(API_APARTMENTS_PATH, new ApartmentHandler(apartmentService));
-//!!!!!!!!!!!!!
+
         server.createContext("/api/contracts", new ContractHandler(contractService, apartmentService));
 
         server.createContext(ROOT_PATH, exchange -> {
