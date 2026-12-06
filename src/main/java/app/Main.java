@@ -1,6 +1,8 @@
 package app;
 
 import config.ApplicationConfig;
+import dao.ApartmentDao;
+import dao.ContractDao;
 import dao.impl.JdbcApartmentDao;
 import dao.impl.JdbcContractDao;
 import db.DatabaseInitializer;
@@ -21,11 +23,12 @@ public class Main {
 
 
 
-        // Собираем зависимости (ручной DI)
-        ApartmentService apartmentService = new ApartmentServiceImpl(new JdbcApartmentDao());
+        // Собираем зависимости (ручной DI): сначала DAO, потом сервисы, которым они нужны
+        ApartmentDao apartmentDao = new JdbcApartmentDao();
+        ContractDao contractDao = new JdbcContractDao();
 
-        // Создаем сервис договоров
-        ContractService contractService = new ContractServiceImpl(new JdbcContractDao(), new JdbcApartmentDao());
+        ApartmentService apartmentService = new ApartmentServiceImpl(apartmentDao, contractDao);
+        ContractService contractService = new ContractServiceImpl(contractDao, apartmentDao);
 
         // Создаем и запускаем веб-сервер
         WebServer webServer = new WebServer(ApplicationConfig.getServerPort(), apartmentService, contractService);

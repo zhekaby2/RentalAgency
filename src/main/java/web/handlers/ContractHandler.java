@@ -1,100 +1,105 @@
 package web.handlers;
 
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpHandler;
 import exception.ValidationException;
 import model.Contract;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import service.ApartmentService;
 import service.ContractService;
+import web.LocalDateAdapter;
 
 import java.io.IOException;
-import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 
-public class ContractHandler implements HttpHandler {
+public class ContractHandler extends BaseHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger(ContractHandler.class);
-    private static final String CONTENT_TYPE_JSON = "application/json; charset=UTF-8";
+
+    private static final String HTTP_GET_METHOD = "GET";
+    private static final String HTTP_POST_METHOD = "POST";
 
     private final ContractService contractService;
-    private final ApartmentService apartmentService;
     private final Gson gson;
 
-    public ContractHandler(ContractService contractService, ApartmentService apartmentService) {
+    public ContractHandler(ContractService contractService) {
         this.contractService = contractService;
-        this.apartmentService = apartmentService;
-        this.gson = new com.google.gson.GsonBuilder()
-                .registerTypeAdapter(java.time.LocalDate.class, new web.LocalDateAdapter())
+        this.gson = new GsonBuilder()
+                .registerTypeAdapter(LocalDate.class, new LocalDateAdapter())
                 .create();
     }
 
     @Override
     public void handle(HttpExchange exchange) throws IOException {
-        exchange.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
-        exchange.getResponseHeaders().add("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-        exchange.getResponseHeaders().add("Access-Control-Allow-Headers", "Content-Type");
-        exchange.getResponseHeaders().add("Content-Type", CONTENT_TYPE_JSON);
-
         String method = exchange.getRequestMethod();
+        String path = exchange.getRequestURI().getPath();
 
-        if ("OPTIONS".equalsIgnoreCase(method)) {
-            exchange.sendResponseHeaders(HttpURLConnection.HTTP_OK, -1);
-            exchange.close();
-            return;
-        }
-
-        if ("GET".equalsIgnoreCase(method)) {
-            handleGet(exchange);
-        } else if ("POST".equalsIgnoreCase(method)) {
-            handlePost(exchange);
-        } else {
-            sendResponse(exchange, HttpURLConnection.HTTP_BAD_METHOD, "Method Not Allowed");
+        try {
+            if (HTTP_GET_METHOD.equalsIgnoreCase(method)) {
+                handleGet(exchange);
+            } else if (HTTP_POST_METHOD.equalsIgnoreCase(method)) {
+                handlePost(exchange);
+            } else {
+                sendError(exchange, HttpURLConnection.HTTP_BAD_METHOD, "Метод не поддерживается");
+            }
+        } catch (ValidationException exception) {
+            sendError(exchange, HttpURLConnection.HTTP_BAD_REQUEST, exception.getMessage());
+        } catch (Exception exception) {
+            LOGGER.error("Error handling " + method + " " + path, exception);
+            sendError(exchange, HttpURLConnection.HTTP_INTERNAL_ERROR, "Внутренняя ошибка сервера");
         }
     }
 
     private void handleGet(HttpExchange exchange) throws IOException {
-        try {
-            List<Contract> contracts = contractService.getAllContracts();
-            String jsonResponse = gson.toJson(contracts);
-            sendResponse(exchange, HttpURLConnection.HTTP_OK, jsonResponse);
-        } catch (Exception exception) {
-            LOGGER.error("Error retrieving contracts", exception);
-            sendResponse(exchange, HttpURLConnection.HTTP_INTERNAL_ERROR, "Internal Server Error");
-        }
+        List<Contract> contracts = contractService.getAllContracts();
+        sendJson(exchange, HttpURLConnection.HTTP_OK, gson.toJson(contracts));
     }
 
     private void handlePost(HttpExchange exchange) throws IOException {
+        JsonObject json = parseJson(readBody(exchange));
+
+        int apartmentId;
+        String clientName;
+        LocalDate startDate;
+        LocalDate endDate;
         try {
-            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-            JsonObject jsonObject = gson.fromJson(body, JsonObject.class);
-
-            int apartmentId = jsonObject.get("apartmentId").getAsInt();
-            String clientName = jsonObject.get("clientName").getAsString();
-            LocalDate startDate = LocalDate.parse(jsonObject.get("startDate").getAsString());
-            LocalDate endDate = LocalDate.parse(jsonObject.get("endDate").getAsString());
-
-            contractService.createContract(apartmentId, clientName, startDate, endDate);
-
-            sendResponse(exchange, HttpURLConnection.HTTP_OK, "{\"message\":\"Created\"}");
-        } catch (ValidationException exception) {
-            sendResponse(exchange, HttpURLConnection.HTTP_BAD_REQUEST, exception.getMessage());
-        } catch (Exception exception) {
-            LOGGER.error("Error creating contract", exception);
-            sendResponse(exchange, HttpURLConnection.HTTP_INTERNAL_ERROR, "Internal Server Error");
+            apartmentId = requireField(json, "apartmentId", "квартира").getAsInt();
+            clientName = requireField(json, "clientName", "ФИО клиента").getAsString();
+            startDate = LocalDate.parse(requireField(json, "startDate", "дата начала").getAsString());
+            endDate = LocalDate.parse(requireField(json, "endDate", "дата окончания").getAsString());
+        } catch (NumberFormatException | DateTimeParseException | IllegalStateException | UnsupportedOperationException exception) {
+            throw new ValidationException("Некорректные данные в запросе");
         }
+
+        contractService.createContract(apartmentId, clientName, startDate, endDate);
+        sendJson(exchange, HttpURLConnection.HTTP_CREATED, "{\"message\":\"Created\"}");
     }
 
-    private void sendResponse(HttpExchange exchange, int statusCode, String responseText) throws IOException {
-        byte[] responseBytes = responseText.getBytes(StandardCharsets.UTF_8);
-        exchange.sendResponseHeaders(statusCode, responseBytes.length);
-        try (OutputStream outputStream = exchange.getResponseBody()) {
-            outputStream.write(responseBytes);
+    private JsonObject parseJson(String body) {
+        JsonObject json;
+        try {
+            json = gson.fromJson(body, JsonObject.class);
+        } catch (JsonParseException exception) {
+            throw new ValidationException("Некорректные данные в запросе");
         }
+        if (json == null) {
+            throw new ValidationException("Тело запроса пустое");
+        }
+        return json;
+    }
+
+    // Возвращает поле JSON или сообщает пользователю, какое поле не заполнено
+    private JsonElement requireField(JsonObject json, String field, String label) {
+        JsonElement element = json.get(field);
+        if (element == null || element.isJsonNull()) {
+            throw new ValidationException("Не заполнено поле: " + label);
+        }
+        return element;
     }
 }

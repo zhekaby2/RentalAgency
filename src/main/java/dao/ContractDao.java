@@ -9,4 +9,5 @@ public interface ContractDao {
     Optional<Contract> findById(int id);
     List<Contract> findAll();
     void delete(int id);
+    boolean existsByApartmentId(int apartmentId);
 }

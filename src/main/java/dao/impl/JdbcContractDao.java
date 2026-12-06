@@ -16,6 +16,7 @@ public class JdbcContractDao implements ContractDao {
     private static final String SELECT_CONTRACT_BY_ID_SQL = "SELECT id, apartment_id, client_name, start_date, end_date, total_price FROM contracts WHERE id = ?";
     private static final String SELECT_ALL_CONTRACTS_SQL = "SELECT id, apartment_id, client_name, start_date, end_date, total_price FROM contracts";
     private static final String DELETE_CONTRACT_SQL = "DELETE FROM contracts WHERE id = ?";
+    private static final String EXISTS_BY_APARTMENT_SQL = "SELECT 1 FROM contracts WHERE apartment_id = ? LIMIT 1";
 
     @Override
     public void create(Contract contract) {
@@ -71,6 +72,19 @@ public class JdbcContractDao implements ContractDao {
             statement.executeUpdate();
         } catch (SQLException exception) {
             throw new DatabaseException("Failed to delete contract", exception);
+        }
+    }
+
+    @Override
+    public boolean existsByApartmentId(int apartmentId) {
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(EXISTS_BY_APARTMENT_SQL)) {
+            statement.setInt(1, apartmentId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next();
+            }
+        } catch (SQLException exception) {
+            throw new DatabaseException("Failed to check contracts of apartment", exception);
         }
     }
 
