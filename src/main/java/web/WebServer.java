@@ -4,7 +4,9 @@ import com.sun.net.httpserver.HttpServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import service.ApartmentService;
+import service.OwnerService;
 import web.handlers.ApartmentHandler;
+import web.handlers.OwnerHandler;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -20,6 +22,8 @@ public class WebServer {
     private static final int BACKLOG_SIZE = 0;
     private static final int THREAD_POOL_SIZE = 4;
     private static final String API_APARTMENTS_PATH = "/api/apartments";
+    private static final String API_OWNERS_PATH = "/api/owners";
+    private static final String API_CONTRACTS_PATH = "/api/contracts";
     private static final String ROOT_PATH = "/";
     private static final String INDEX_HTML_PATH = "static/index.html";
     private static final String CONTENT_TYPE_HTML = "text/html; charset=UTF-8";
@@ -27,11 +31,13 @@ public class WebServer {
     private final int port;
     private final ApartmentService apartmentService;
     private final ContractService contractService;
+    private final OwnerService ownerService;
 
-    public WebServer(int port, ApartmentService apartmentService, ContractService contractService) {
+    public WebServer(int port, ApartmentService apartmentService, ContractService contractService, OwnerService ownerService) {
         this.port = port;
         this.apartmentService = apartmentService;
         this.contractService = contractService;
+        this.ownerService = ownerService;
     }
 
     public void start() throws IOException {
@@ -39,7 +45,9 @@ public class WebServer {
 
         server.createContext(API_APARTMENTS_PATH, new ApartmentHandler(apartmentService));
 
-        server.createContext("/api/contracts", new ContractHandler(contractService));
+        server.createContext(API_OWNERS_PATH, new OwnerHandler(ownerService));
+
+        server.createContext(API_CONTRACTS_PATH, new ContractHandler(contractService));
 
         server.createContext(ROOT_PATH, exchange -> {
             String path = exchange.getRequestURI().getPath();

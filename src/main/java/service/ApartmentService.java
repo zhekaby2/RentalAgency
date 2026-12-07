@@ -1,13 +1,13 @@
 package service;
 
+import dto.ApartmentFilter;
 import model.Apartment;
 import java.util.List;
-import java.util.Optional;
 
 public interface ApartmentService {
     void createApartment(Apartment apartment);
-    Optional<Apartment> getApartmentById(int id);
-    List<Apartment> getAllApartments();
+    Apartment getApartmentById(int id);
+    List<Apartment> searchApartments(ApartmentFilter filter);
     void updateApartment(Apartment apartment);
     void deleteApartment(int id);
 }

@@ -1,24 +1,20 @@
 package web.handlers;
 
 import com.google.gson.Gson;
-import com.google.gson.JsonParseException;
 import com.sun.net.httpserver.HttpExchange;
-import exception.ValidationException;
+import dto.ApartmentFilter;
+import dto.ApartmentSort;
 import model.Apartment;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import model.ApartmentStatus;
 import service.ApartmentService;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.util.List;
+import java.util.Map;
 
 public class ApartmentHandler extends BaseHandler {
-    private static final Logger LOGGER = LoggerFactory.getLogger(ApartmentHandler.class);
-
-    private static final String HTTP_GET_METHOD = "GET";
-    private static final String HTTP_POST_METHOD = "POST";
-    private static final String HTTP_DELETE_METHOD = "DELETE";
+    private static final String BASE_PATH = "/api/apartments";
 
     private final ApartmentService apartmentService;
     private final Gson gson;
@@ -29,38 +25,46 @@ public class ApartmentHandler extends BaseHandler {
     }
 
     @Override
-    public void handle(HttpExchange exchange) throws IOException {
+    protected void handleRequest(HttpExchange exchange) throws IOException {
         String method = exchange.getRequestMethod();
         String path = exchange.getRequestURI().getPath();
 
-        // Все ошибки обрабатываются в одном месте: здесь исключение превращается в код ответа
-        try {
-            if (HTTP_GET_METHOD.equalsIgnoreCase(method)) {
-                handleGet(exchange);
-            } else if (HTTP_POST_METHOD.equalsIgnoreCase(method)) {
-                handlePost(exchange);
-            } else if (HTTP_DELETE_METHOD.equalsIgnoreCase(method)) {
-                handleDelete(exchange, path);
-            } else {
-                sendError(exchange, HttpURLConnection.HTTP_BAD_METHOD, "Метод не поддерживается");
-            }
-        } catch (ValidationException exception) {
-            sendError(exchange, HttpURLConnection.HTTP_BAD_REQUEST, exception.getMessage());
-        } catch (Exception exception) {
-            LOGGER.error("Error handling " + method + " " + path, exception);
-            sendError(exchange, HttpURLConnection.HTTP_INTERNAL_ERROR, "Внутренняя ошибка сервера");
+        if (HTTP_GET_METHOD.equalsIgnoreCase(method)) {
+            handleGet(exchange, path);
+        } else if (HTTP_POST_METHOD.equalsIgnoreCase(method)) {
+            handlePost(exchange);
+        } else if (HTTP_PUT_METHOD.equalsIgnoreCase(method)) {
+            handlePut(exchange, path);
+        } else if (HTTP_DELETE_METHOD.equalsIgnoreCase(method)) {
+            handleDelete(exchange, path);
+        } else {
+            sendError(exchange, HttpURLConnection.HTTP_BAD_METHOD, "Метод не поддерживается");
         }
     }
 
-    private void handleGet(HttpExchange exchange) throws IOException {
-        List<Apartment> apartments = apartmentService.getAllApartments();
-        sendJson(exchange, HttpURLConnection.HTTP_OK, gson.toJson(apartments));
+    private void handleGet(HttpExchange exchange, String path) throws IOException {
+        if (isCollectionPath(path, BASE_PATH)) {
+            ApartmentFilter filter = parseFilter(parseQueryParams(exchange));
+            List<Apartment> apartments = apartmentService.searchApartments(filter);
+            sendJson(exchange, HttpURLConnection.HTTP_OK, gson.toJson(apartments));
+        } else {
+            Apartment apartment = apartmentService.getApartmentById(parseIdFromPath(path));
+            sendJson(exchange, HttpURLConnection.HTTP_OK, gson.toJson(apartment));
+        }
     }
 
     private void handlePost(HttpExchange exchange) throws IOException {
-        Apartment apartment = parseApartment(readBody(exchange));
+        Apartment apartment = parseJson(gson, readBody(exchange), Apartment.class);
         apartmentService.createApartment(apartment);
         sendJson(exchange, HttpURLConnection.HTTP_CREATED, "{\"message\":\"Created\"}");
+    }
+
+    private void handlePut(HttpExchange exchange, String path) throws IOException {
+        int id = parseIdFromPath(path);
+        Apartment apartment = parseJson(gson, readBody(exchange), Apartment.class);
+        apartment.setId(id); // ID берём из адреса, а не из тела запроса
+        apartmentService.updateApartment(apartment);
+        sendJson(exchange, HttpURLConnection.HTTP_OK, "{\"message\":\"Updated\"}");
     }
 
     private void handleDelete(HttpExchange exchange, String path) throws IOException {
@@ -69,25 +73,14 @@ public class ApartmentHandler extends BaseHandler {
         sendJson(exchange, HttpURLConnection.HTTP_OK, "{\"message\":\"Deleted\"}");
     }
 
-    private Apartment parseApartment(String body) {
-        Apartment apartment;
-        try {
-            apartment = gson.fromJson(body, Apartment.class);
-        } catch (JsonParseException exception) {
-            throw new ValidationException("Некорректные данные в запросе");
-        }
-        if (apartment == null) {
-            throw new ValidationException("Тело запроса пустое");
-        }
-        return apartment;
-    }
-
-    private int parseIdFromPath(String path) {
-        String[] parts = path.split("/");
-        try {
-            return Integer.parseInt(parts[parts.length - 1]);
-        } catch (NumberFormatException exception) {
-            throw new ValidationException("Некорректный ID в адресе запроса");
-        }
+    // Собирает объект фильтра из параметров адреса: ?status=FREE&rooms=2&minPrice=50&maxPrice=120&address=ленина&sort=PRICE_ASC
+    private ApartmentFilter parseFilter(Map<String, String> params) {
+        return new ApartmentFilter(
+                parseOptionalEnum(params.get("status"), ApartmentStatus.class, "status"),
+                parseOptionalInt(params.get("rooms"), "rooms"),
+                parseOptionalDecimal(params.get("minPrice"), "minPrice"),
+                parseOptionalDecimal(params.get("maxPrice"), "maxPrice"),
+                params.get("address"),
+                parseOptionalEnum(params.get("sort"), ApartmentSort.class, "sort"));
     }
 }

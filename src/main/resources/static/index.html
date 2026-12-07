@@ -5,20 +5,31 @@
     <title>Агентство недвижимости</title>
     <style>
         body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f4f4; }
-        .container { max-width: 900px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+        .container { max-width: 1100px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
         .tabs { display: flex; border-bottom: 2px solid #ccc; margin-bottom: 20px; }
         .tab { padding: 10px 20px; cursor: pointer; background: #eee; margin-right: 5px; border-radius: 5px 5px 0 0; }
         .tab.active { background: #007bff; color: white; }
         .content { display: none; }
         .content.active { display: block; }
+        .panel { background: #f9f9f9; padding: 15px; border-radius: 5px; margin-bottom: 20px; }
+        .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; align-items: end; }
         table { width: 100%; border-collapse: collapse; margin-top: 20px; }
         th, td { padding: 10px; border: 1px solid #ddd; text-align: left; }
         th { background-color: #007bff; color: white; }
         .form-group { margin-bottom: 10px; }
+        label { font-size: 13px; color: #555; }
         input, select { padding: 8px; width: 100%; box-sizing: border-box; margin-top: 5px; }
         button { padding: 10px 15px; background-color: #28a745; color: white; border: none; cursor: pointer; border-radius: 4px; }
         button:hover { background-color: #218838; }
+        button.secondary { background-color: #6c757d; }
+        button.secondary:hover { background-color: #5a6268; }
+        button.danger { background-color: #dc3545; }
+        button.danger:hover { background-color: #c82333; }
+        button.edit { background-color: #ffc107; color: #212529; }
+        button.edit:hover { background-color: #e0a800; }
+        .actions button { margin-right: 5px; }
         .error { color: red; margin-top: 10px; }
+        .hint { font-size: 12px; color: #777; margin-top: 4px; }
     </style>
 </head>
 <body>
@@ -27,29 +38,98 @@
 
     <div class="tabs">
         <div class="tab active" onclick="switchTab('apartments', this)">Квартиры</div>
+        <div class="tab" onclick="switchTab('owners', this)">Владельцы</div>
         <div class="tab" onclick="switchTab('contracts', this)">Договоры</div>
     </div>
 
     <!-- ВКЛАДКА КВАРТИРЫ -->
     <div id="tab-apartments" class="content active">
-        <div style="background: #f9f9f9; padding: 15px; border-radius: 5px; margin-bottom: 20px;">
-            <h3>Добавить квартиру</h3>
-            <div class="form-group"><input type="number" id="ownerId" placeholder="ID хозяина" value="1"></div>
+        <div class="panel">
+            <h3 id="apartmentFormTitle">Добавить квартиру</h3>
+            <div class="form-group">
+                <label for="ownerId">Хозяин</label>
+                <select id="ownerId"></select>
+            </div>
             <div class="form-group"><input type="text" id="address" placeholder="Адрес"></div>
             <div class="form-group"><input type="number" id="rooms" placeholder="Комнат"></div>
-            <div class="form-group"><input type="number" id="price" placeholder="Цена/сутки" step="0.01"></div>
-            <button onclick="addApartment()">Добавить</button>
+            <div class="form-group"><input type="number" id="price" placeholder="Цена за сутки" step="0.01"></div>
+            <div class="form-group"><input type="number" id="priceMonth" placeholder="Цена за месяц" step="0.01"></div>
+            <button id="apartmentSaveButton" onclick="saveApartment()">Добавить</button>
+            <button id="apartmentCancelButton" class="secondary" style="display: none;" onclick="resetApartmentForm()">Отмена</button>
             <div id="errorMessageApt" class="error"></div>
         </div>
+
+        <div class="panel">
+            <h3>Поиск и фильтры</h3>
+            <div class="filters">
+                <div>
+                    <label for="filterAddress">Адрес содержит</label>
+                    <input type="text" id="filterAddress" placeholder="например, Ленина">
+                </div>
+                <div>
+                    <label for="filterStatus">Статус</label>
+                    <select id="filterStatus">
+                        <option value="">Любой</option>
+                        <option value="FREE">Свободна</option>
+                        <option value="RENTED">Арендована</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="filterRooms">Комнат</label>
+                    <input type="number" id="filterRooms" min="1">
+                </div>
+                <div>
+                    <label for="filterMinPrice">Цена за сутки от</label>
+                    <input type="number" id="filterMinPrice" min="0" step="0.01">
+                </div>
+                <div>
+                    <label for="filterMaxPrice">Цена за сутки до</label>
+                    <input type="number" id="filterMaxPrice" min="0" step="0.01">
+                </div>
+                <div>
+                    <label for="filterSort">Сортировка</label>
+                    <select id="filterSort">
+                        <option value="ADDRESS_ASC">По адресу</option>
+                        <option value="PRICE_ASC">Сначала дешёвые</option>
+                        <option value="PRICE_DESC">Сначала дорогие</option>
+                        <option value="ROOMS_ASC">Меньше комнат</option>
+                        <option value="ROOMS_DESC">Больше комнат</option>
+                    </select>
+                </div>
+            </div>
+            <div style="margin-top: 10px;">
+                <button onclick="loadApartments()">Найти</button>
+                <button class="secondary" onclick="resetFilters()">Сбросить</button>
+            </div>
+        </div>
+
         <table>
-            <thead><tr><th>ID</th><th>Адрес</th><th>Комнат</th><th>Цена</th><th>Статус</th><th>Действия</th></tr></thead>
+            <thead><tr><th>ID</th><th>Адрес</th><th>Комнат</th><th>Цена/сутки</th><th>Цена/месяц</th><th>Хозяин</th><th>Статус</th><th>Действия</th></tr></thead>
             <tbody id="apartmentsTableBody"></tbody>
+        </table>
+    </div>
+
+    <!-- ВКЛАДКА ВЛАДЕЛЬЦЫ -->
+    <div id="tab-owners" class="content">
+        <div class="panel">
+            <h3 id="ownerFormTitle">Добавить владельца</h3>
+            <div class="form-group"><input type="text" id="ownerFullName" placeholder="ФИО"></div>
+            <div class="form-group">
+                <input type="text" id="ownerPhone" placeholder="Телефон, например +375 29 123-45-67">
+            </div>
+            <button id="ownerSaveButton" onclick="saveOwner()">Добавить</button>
+            <button id="ownerCancelButton" class="secondary" style="display: none;" onclick="resetOwnerForm()">Отмена</button>
+            <div id="errorMessageOwner" class="error"></div>
+        </div>
+        <table>
+            <thead><tr><th>ID</th><th>ФИО</th><th>Телефон</th><th>Действия</th></tr></thead>
+            <tbody id="ownersTableBody"></tbody>
         </table>
     </div>
 
     <!-- ВКЛАДКА ДОГОВОРЫ -->
     <div id="tab-contracts" class="content">
-        <div style="background: #f9f9f9; padding: 15px; border-radius: 5px; margin-bottom: 20px;">
+        <div class="panel">
             <h3>Заключить договор</h3>
             <div class="form-group">
                 <select id="contractApartmentId">
@@ -59,6 +139,7 @@
             <div class="form-group"><input type="text" id="clientName" placeholder="ФИО Клиента"></div>
             <div class="form-group"><input type="date" id="startDate"></div>
             <div class="form-group"><input type="date" id="endDate"></div>
+            <div class="hint">Стоимость: полные месяцы по цене за месяц, остаток дней по цене за сутки. День окончания не оплачивается.</div>
             <button onclick="addContract()">Заключить</button>
             <div id="errorMessageContract" class="error"></div>
         </div>
@@ -73,10 +154,18 @@
     // Подписи статусов для пользователя (в БД и в JSON хранятся имена FREE / RENTED)
     const STATUS_LABELS = { FREE: 'Свободна', RENTED: 'Арендована' };
 
+    // Хозяева по ID: нужны, чтобы в таблице квартир показать имя и телефон вместо номера
+    let ownersById = {};
+    // ID записи, которую сейчас редактируем (null, если форма работает на добавление)
+    let editingApartmentId = null;
+    let editingOwnerId = null;
+
     document.addEventListener('DOMContentLoaded', () => {
-        loadApartments();
+        loadOwners().then(() => {
+            loadApartments();
+            loadApartmentsForDropdown();
+        });
         loadContracts();
-        loadApartmentsForDropdown();
     });
 
     function switchTab(tabName, tabElement) {
@@ -94,6 +183,18 @@
         return td;
     }
 
+    function createButton(text, cssClass, onClick) {
+        const button = document.createElement('button');
+        button.textContent = text;
+        button.className = cssClass;
+        button.onclick = onClick;
+        return button;
+    }
+
+    function formatMoney(value) {
+        return Number(value).toFixed(2);
+    }
+
     // Сервер присылает ошибки в виде {"error": "текст"}. Достаём текст и показываем пользователю.
     function throwServerError(res) {
         return res.text().then(text => {
@@ -103,52 +204,205 @@
         });
     }
 
+    // GET-запрос, который при ошибке сервера выбрасывает исключение с текстом из {"error": ...}
+    function fetchJson(url) {
+        return fetch(url).then(res => res.ok ? res.json() : throwServerError(res));
+    }
+
+    // --- ВЛАДЕЛЬЦЫ ---
+    function loadOwners() {
+        return fetchJson('/api/owners').then(data => {
+            ownersById = {};
+            data.forEach(owner => { ownersById[owner.id] = owner; });
+            renderOwnersTable(data);
+            fillOwnerSelect(data);
+        }).catch(err => document.getElementById('errorMessageOwner').innerText = err.message);
+    }
+
+    function renderOwnersTable(owners) {
+        const tbody = document.getElementById('ownersTableBody');
+        tbody.innerHTML = '';
+        owners.forEach(owner => {
+            const tr = document.createElement('tr');
+            tr.appendChild(createCell(owner.id));
+            tr.appendChild(createCell(owner.fullName));
+            tr.appendChild(createCell(owner.phone));
+
+            const actionCell = document.createElement('td');
+            actionCell.className = 'actions';
+            actionCell.appendChild(createButton('Изменить', 'edit', () => startEditOwner(owner)));
+            actionCell.appendChild(createButton('Удалить', 'danger', () => deleteOwner(owner.id)));
+            tr.appendChild(actionCell);
+
+            tbody.appendChild(tr);
+        });
+    }
+
+    // Список хозяев в форме квартиры. Выбранный хозяин сохраняется при обновлении списка
+    function fillOwnerSelect(owners) {
+        const select = document.getElementById('ownerId');
+        const selected = select.value;
+        select.innerHTML = '';
+        owners.forEach(owner => {
+            const opt = document.createElement('option');
+            opt.value = owner.id;
+            opt.textContent = `${owner.fullName} (${owner.phone})`;
+            select.appendChild(opt);
+        });
+        if (selected && ownersById[selected]) {
+            select.value = selected;
+        }
+    }
+
+    function saveOwner() {
+        const data = {
+            fullName: document.getElementById('ownerFullName').value,
+            phone: document.getElementById('ownerPhone').value
+        };
+        const isEdit = editingOwnerId !== null;
+        const url = isEdit ? '/api/owners/' + editingOwnerId : '/api/owners';
+        fetch(url, { method: isEdit ? 'PUT' : 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) })
+            .then(res => {
+                if (res.ok) {
+                    resetOwnerForm();
+                    return loadOwners().then(loadApartments);
+                } else return throwServerError(res);
+            })
+            .catch(err => document.getElementById('errorMessageOwner').innerText = err.message);
+    }
+
+    function startEditOwner(owner) {
+        editingOwnerId = owner.id;
+        document.getElementById('ownerFullName').value = owner.fullName;
+        document.getElementById('ownerPhone').value = owner.phone;
+        document.getElementById('ownerFormTitle').textContent = 'Изменить владельца (ID ' + owner.id + ')';
+        document.getElementById('ownerSaveButton').textContent = 'Сохранить';
+        document.getElementById('ownerCancelButton').style.display = 'inline-block';
+        document.getElementById('errorMessageOwner').innerText = '';
+    }
+
+    function resetOwnerForm() {
+        editingOwnerId = null;
+        document.getElementById('ownerFullName').value = '';
+        document.getElementById('ownerPhone').value = '';
+        document.getElementById('ownerFormTitle').textContent = 'Добавить владельца';
+        document.getElementById('ownerSaveButton').textContent = 'Добавить';
+        document.getElementById('ownerCancelButton').style.display = 'none';
+        document.getElementById('errorMessageOwner').innerText = '';
+    }
+
+    function deleteOwner(id) {
+        if (!confirm('Удалить владельца ' + id + '?')) {
+            return;
+        }
+        fetch('/api/owners/' + id, { method: 'DELETE' })
+            .then(res => {
+                if (res.ok) {
+                    document.getElementById('errorMessageOwner').innerText = '';
+                    return loadOwners();
+                } else return throwServerError(res);
+            })
+            .catch(err => document.getElementById('errorMessageOwner').innerText = err.message);
+    }
+
     // --- КВАРТИРЫ ---
+    // Собирает строку запроса из заполненных полей фильтра. Пустые поля в адрес не попадают.
+    // URLSearchParams сам кодирует кириллицу и спецсимволы.
+    function buildApartmentQuery() {
+        const params = new URLSearchParams();
+        const fields = { address: 'filterAddress', status: 'filterStatus', rooms: 'filterRooms',
+            minPrice: 'filterMinPrice', maxPrice: 'filterMaxPrice', sort: 'filterSort' };
+        Object.entries(fields).forEach(([param, elementId]) => {
+            const value = document.getElementById(elementId).value.trim();
+            if (value !== '') {
+                params.append(param, value);
+            }
+        });
+        const query = params.toString();
+        return query ? '?' + query : '';
+    }
+
     function loadApartments() {
-        fetch('/api/apartments').then(r => r.json()).then(data => {
+        return fetchJson('/api/apartments' + buildApartmentQuery()).then(data => {
             const tbody = document.getElementById('apartmentsTableBody');
             tbody.innerHTML = '';
             data.forEach(apt => {
+                const owner = ownersById[apt.ownerId];
                 const tr = document.createElement('tr');
                 tr.appendChild(createCell(apt.id));
                 tr.appendChild(createCell(apt.address));
                 tr.appendChild(createCell(apt.rooms));
-                tr.appendChild(createCell(apt.pricePerDay));
+                tr.appendChild(createCell(formatMoney(apt.pricePerDay)));
+                tr.appendChild(createCell(formatMoney(apt.pricePerMonth)));
+                tr.appendChild(createCell(owner ? owner.fullName + ', ' + owner.phone : 'ID ' + apt.ownerId));
                 tr.appendChild(createCell(STATUS_LABELS[apt.status] || apt.status));
 
                 const actionCell = document.createElement('td');
-                const deleteButton = document.createElement('button');
-                deleteButton.textContent = 'Удалить';
-                deleteButton.style.background = '#dc3545';
-                deleteButton.onclick = () => deleteApartment(apt.id);
-                actionCell.appendChild(deleteButton);
+                actionCell.className = 'actions';
+                actionCell.appendChild(createButton('Изменить', 'edit', () => startEditApartment(apt)));
+                actionCell.appendChild(createButton('Удалить', 'danger', () => deleteApartment(apt.id)));
                 tr.appendChild(actionCell);
 
                 tbody.appendChild(tr);
             });
-        });
+            document.getElementById('errorMessageApt').innerText = '';
+        }).catch(err => document.getElementById('errorMessageApt').innerText = err.message);
     }
 
-    function addApartment() {
-        // Статус не отправляем: новую квартиру сервер всегда создаёт свободной
+    function resetFilters() {
+        ['filterAddress', 'filterStatus', 'filterRooms', 'filterMinPrice', 'filterMaxPrice'].forEach(id => {
+            document.getElementById(id).value = '';
+        });
+        document.getElementById('filterSort').value = 'ADDRESS_ASC';
+        loadApartments();
+    }
+
+    function saveApartment() {
+        // Статус не отправляем: его определяет сервер (новая квартира свободна, дальше его меняют договоры)
         const data = {
             ownerId: parseInt(document.getElementById('ownerId').value),
             address: document.getElementById('address').value,
             rooms: parseInt(document.getElementById('rooms').value),
-            pricePerDay: parseFloat(document.getElementById('price').value)
+            pricePerDay: parseFloat(document.getElementById('price').value),
+            pricePerMonth: parseFloat(document.getElementById('priceMonth').value)
         };
-        fetch('/api/apartments', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) })
+        const isEdit = editingApartmentId !== null;
+        const url = isEdit ? '/api/apartments/' + editingApartmentId : '/api/apartments';
+        fetch(url, { method: isEdit ? 'PUT' : 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) })
             .then(res => {
                 if (res.ok) {
+                    resetApartmentForm();
                     loadApartments();
                     loadApartmentsForDropdown();
-                    document.getElementById('errorMessageApt').innerText = '';
-                    document.getElementById('address').value = '';
-                    document.getElementById('rooms').value = '';
-                    document.getElementById('price').value = '';
                 } else return throwServerError(res);
             })
             .catch(err => document.getElementById('errorMessageApt').innerText = err.message);
+    }
+
+    function startEditApartment(apt) {
+        editingApartmentId = apt.id;
+        document.getElementById('ownerId').value = apt.ownerId;
+        document.getElementById('address').value = apt.address;
+        document.getElementById('rooms').value = apt.rooms;
+        document.getElementById('price').value = apt.pricePerDay;
+        document.getElementById('priceMonth').value = apt.pricePerMonth;
+        document.getElementById('apartmentFormTitle').textContent = 'Изменить квартиру (ID ' + apt.id + ')';
+        document.getElementById('apartmentSaveButton').textContent = 'Сохранить';
+        document.getElementById('apartmentCancelButton').style.display = 'inline-block';
+        document.getElementById('errorMessageApt').innerText = '';
+        window.scrollTo(0, 0);
+    }
+
+    function resetApartmentForm() {
+        editingApartmentId = null;
+        document.getElementById('address').value = '';
+        document.getElementById('rooms').value = '';
+        document.getElementById('price').value = '';
+        document.getElementById('priceMonth').value = '';
+        document.getElementById('apartmentFormTitle').textContent = 'Добавить квартиру';
+        document.getElementById('apartmentSaveButton').textContent = 'Добавить';
+        document.getElementById('apartmentCancelButton').style.display = 'none';
+        document.getElementById('errorMessageApt').innerText = '';
     }
 
     function deleteApartment(id) {
@@ -168,7 +422,7 @@
 
     // --- ДОГОВОРЫ ---
     function loadContracts() {
-        fetch('/api/contracts').then(r => r.json()).then(data => {
+        fetchJson('/api/contracts').then(data => {
             const tbody = document.getElementById('contractsTableBody');
             tbody.innerHTML = '';
             data.forEach(c => {
@@ -178,23 +432,24 @@
                 tr.appendChild(createCell(c.clientName));
                 tr.appendChild(createCell(c.startDate));
                 tr.appendChild(createCell(c.endDate));
-                tr.appendChild(createCell(c.totalPrice));
+                tr.appendChild(createCell(formatMoney(c.totalPrice)));
                 tbody.appendChild(tr);
             });
-        });
+        }).catch(err => document.getElementById('errorMessageContract').innerText = err.message);
     }
 
+    // Для договора нужны только свободные квартиры: отбор по статусу делает сервер (SQL WHERE), а не JavaScript
     function loadApartmentsForDropdown() {
-        fetch('/api/apartments').then(r => r.json()).then(data => {
+        fetchJson('/api/apartments?status=FREE').then(data => {
             const select = document.getElementById('contractApartmentId');
             select.innerHTML = '<option value="">Выберите квартиру</option>';
-            data.filter(a => a.status === 'FREE').forEach(apt => {
+            data.forEach(apt => {
                 const opt = document.createElement('option');
                 opt.value = apt.id;
-                opt.textContent = `ID ${apt.id}: ${apt.address} (${apt.pricePerDay} руб/сут)`;
+                opt.textContent = `ID ${apt.id}: ${apt.address} (${formatMoney(apt.pricePerDay)} руб/сут, ${formatMoney(apt.pricePerMonth)} руб/мес)`;
                 select.appendChild(opt);
             });
-        });
+        }).catch(err => document.getElementById('errorMessageContract').innerText = err.message);
     }
 
     function addContract() {
