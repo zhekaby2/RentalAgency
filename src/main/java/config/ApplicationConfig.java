@@ -14,7 +14,7 @@ public class ApplicationConfig {
     static {
         try (InputStream inputStream = ApplicationConfig.class.getClassLoader().getResourceAsStream(APPLICATION_PROPERTIES)) {
             if (inputStream == null) {
-                throw new DatabaseException("Configuration file not found: " + APPLICATION_PROPERTIES, null);
+                throw new DatabaseException("Configuration file not found: " + APPLICATION_PROPERTIES + " (copy config.properties.example to config.properties)", null);
             }
             properties.load(inputStream);
         } catch (Exception exception) {

@@ -4,8 +4,10 @@ import com.sun.net.httpserver.HttpServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import service.ApartmentService;
+import service.AuthService;
 import service.OwnerService;
 import web.handlers.ApartmentHandler;
+import web.handlers.AuthHandler;
 import web.handlers.OwnerHandler;
 
 import java.io.IOException;
@@ -24,6 +26,7 @@ public class WebServer {
     private static final String API_APARTMENTS_PATH = "/api/apartments";
     private static final String API_OWNERS_PATH = "/api/owners";
     private static final String API_CONTRACTS_PATH = "/api/contracts";
+    private static final String API_AUTH_PATH = "/api/auth";
     private static final String ROOT_PATH = "/";
     private static final String INDEX_HTML_PATH = "static/index.html";
     private static final String CONTENT_TYPE_HTML = "text/html; charset=UTF-8";
@@ -32,22 +35,24 @@ public class WebServer {
     private final ApartmentService apartmentService;
     private final ContractService contractService;
     private final OwnerService ownerService;
+    private final AuthService authService;
 
-    public WebServer(int port, ApartmentService apartmentService, ContractService contractService, OwnerService ownerService) {
+    public WebServer(int port, ApartmentService apartmentService, ContractService contractService,
+                     OwnerService ownerService, AuthService authService) {
         this.port = port;
         this.apartmentService = apartmentService;
         this.contractService = contractService;
         this.ownerService = ownerService;
+        this.authService = authService;
     }
 
     public void start() throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress(port), BACKLOG_SIZE);
 
-        server.createContext(API_APARTMENTS_PATH, new ApartmentHandler(apartmentService));
-
-        server.createContext(API_OWNERS_PATH, new OwnerHandler(ownerService));
-
-        server.createContext(API_CONTRACTS_PATH, new ContractHandler(contractService));
+        server.createContext(API_AUTH_PATH, new AuthHandler(authService));
+        server.createContext(API_APARTMENTS_PATH, new ApartmentHandler(apartmentService, authService));
+        server.createContext(API_OWNERS_PATH, new OwnerHandler(ownerService, authService));
+        server.createContext(API_CONTRACTS_PATH, new ContractHandler(contractService, authService));
 
         server.createContext(ROOT_PATH, exchange -> {
             String path = exchange.getRequestURI().getPath();

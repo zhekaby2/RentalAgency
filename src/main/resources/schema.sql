@@ -27,5 +27,15 @@ CREATE TABLE IF NOT EXISTS contracts (
      start_date TEXT NOT NULL, -- даты хранятся как текст (ISO-8601), в Java будет в LocalDate
      end_date TEXT NOT NULL,
      total_price DECIMAL(10, 2) NOT NULL,
+     status TEXT NOT NULL,
      FOREIGN KEY (apartment_id) REFERENCES apartments(id)
+);
+
+
+CREATE TABLE IF NOT EXISTS users (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     username TEXT NOT NULL UNIQUE,
+     password_hash TEXT NOT NULL,
+     salt TEXT NOT NULL,
+     role TEXT NOT NULL
 );

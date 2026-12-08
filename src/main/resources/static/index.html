@@ -6,6 +6,11 @@
     <style>
         body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f4f4; }
         .container { max-width: 1100px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+        .login { max-width: 360px; margin-top: 80px; }
+        .hidden { display: none; }
+        .header { display: flex; justify-content: space-between; align-items: center; }
+        .user-info { font-size: 14px; color: #555; }
+        .user-info button { margin-left: 10px; padding: 6px 12px; }
         .tabs { display: flex; border-bottom: 2px solid #ccc; margin-bottom: 20px; }
         .tab { padding: 10px 20px; cursor: pointer; background: #eee; margin-right: 5px; border-radius: 5px 5px 0 0; }
         .tab.active { background: #007bff; color: white; }
@@ -29,12 +34,33 @@
         button.edit:hover { background-color: #e0a800; }
         .actions button { margin-right: 5px; }
         .error { color: red; margin-top: 10px; }
-        .hint { font-size: 12px; color: #777; margin-top: 4px; }
+        .hint { font-size: 12px; color: #777; margin: 4px 0 10px; }
+        .status-ACTIVE { color: #1e7e34; font-weight: bold; }
+        .status-CANCELLED { color: #a71d2a; }
+        .status-COMPLETED { color: #545b62; }
     </style>
 </head>
 <body>
-<div class="container">
+
+<!-- ЭКРАН ВХОДА -->
+<div id="loginView" class="container login">
     <h2>Агентство недвижимости</h2>
+    <h3>Вход в систему</h3>
+    <div class="form-group"><input type="text" id="loginUsername" placeholder="Логин" autocomplete="username"></div>
+    <div class="form-group"><input type="password" id="loginPassword" placeholder="Пароль" autocomplete="current-password"></div>
+    <button onclick="login()">Войти</button>
+    <div id="errorMessageLogin" class="error"></div>
+</div>
+
+<!-- ОСНОВНОЕ ПРИЛОЖЕНИЕ (видно только после входа) -->
+<div id="appView" class="container hidden">
+    <div class="header">
+        <h2>Агентство недвижимости</h2>
+        <div class="user-info">
+            <span id="userInfo"></span>
+            <button class="secondary" onclick="logout()">Выйти</button>
+        </div>
+    </div>
 
     <div class="tabs">
         <div class="tab active" onclick="switchTab('apartments', this)">Квартиры</div>
@@ -55,7 +81,7 @@
             <div class="form-group"><input type="number" id="price" placeholder="Цена за сутки" step="0.01"></div>
             <div class="form-group"><input type="number" id="priceMonth" placeholder="Цена за месяц" step="0.01"></div>
             <button id="apartmentSaveButton" onclick="saveApartment()">Добавить</button>
-            <button id="apartmentCancelButton" class="secondary" style="display: none;" onclick="resetApartmentForm()">Отмена</button>
+            <button id="apartmentCancelButton" class="secondary hidden" onclick="resetApartmentForm()">Отмена</button>
             <div id="errorMessageApt" class="error"></div>
         </div>
 
@@ -103,6 +129,7 @@
             </div>
         </div>
 
+        <div class="hint">Статус «Арендована» означает, что у квартиры есть действующий договор. Свободна ли она на нужные даты, проверяется при оформлении договора.</div>
         <table>
             <thead><tr><th>ID</th><th>Адрес</th><th>Комнат</th><th>Цена/сутки</th><th>Цена/месяц</th><th>Хозяин</th><th>Статус</th><th>Действия</th></tr></thead>
             <tbody id="apartmentsTableBody"></tbody>
@@ -118,7 +145,7 @@
                 <input type="text" id="ownerPhone" placeholder="Телефон, например +375 29 123-45-67">
             </div>
             <button id="ownerSaveButton" onclick="saveOwner()">Добавить</button>
-            <button id="ownerCancelButton" class="secondary" style="display: none;" onclick="resetOwnerForm()">Отмена</button>
+            <button id="ownerCancelButton" class="secondary hidden" onclick="resetOwnerForm()">Отмена</button>
             <div id="errorMessageOwner" class="error"></div>
         </div>
         <table>
@@ -139,21 +166,25 @@
             <div class="form-group"><input type="text" id="clientName" placeholder="ФИО Клиента"></div>
             <div class="form-group"><input type="date" id="startDate"></div>
             <div class="form-group"><input type="date" id="endDate"></div>
-            <div class="hint">Стоимость: полные месяцы по цене за месяц, остаток дней по цене за сутки. День окончания не оплачивается.</div>
+            <div class="hint">Стоимость: полные месяцы по цене за месяц, остаток дней по цене за сутки. День окончания не оплачивается и не занят, поэтому следующий договор может начаться в этот же день. Нельзя оформить договор на даты, которые пересекаются с действующим договором этой квартиры.</div>
             <button onclick="addContract()">Заключить</button>
             <div id="errorMessageContract" class="error"></div>
         </div>
         <table>
-            <thead><tr><th>ID</th><th>ID Квартиры</th><th>Клиент</th><th>Начало</th><th>Конец</th><th>Сумма</th></tr></thead>
+            <thead><tr><th>ID</th><th>ID Квартиры</th><th>Клиент</th><th>Начало</th><th>Конец</th><th>Сумма</th><th>Статус</th><th>Действия</th></tr></thead>
             <tbody id="contractsTableBody"></tbody>
         </table>
     </div>
 </div>
 
 <script>
-    // Подписи статусов для пользователя (в БД и в JSON хранятся имена FREE / RENTED)
-    const STATUS_LABELS = { FREE: 'Свободна', RENTED: 'Арендована' };
+    // Подписи для пользователя (в БД и в JSON хранятся имена вроде FREE и ACTIVE)
+    const APARTMENT_STATUS_LABELS = { FREE: 'Свободна', RENTED: 'Арендована' };
+    const CONTRACT_STATUS_LABELS = { ACTIVE: 'Действует', COMPLETED: 'Завершён', CANCELLED: 'Отменён' };
+    const ROLE_LABELS = { ADMIN: 'администратор', MANAGER: 'менеджер' };
 
+    // Кто вошёл (приходит с сервера). Кнопки скрываются только для удобства, права проверяет сервер
+    let currentUser = null;
     // Хозяева по ID: нужны, чтобы в таблице квартир показать имя и телефон вместо номера
     let ownersById = {};
     // ID записи, которую сейчас редактируем (null, если форма работает на добавление)
@@ -161,12 +192,86 @@
     let editingOwnerId = null;
 
     document.addEventListener('DOMContentLoaded', () => {
-        loadOwners().then(() => {
-            loadApartments();
-            loadApartmentsForDropdown();
+        document.getElementById('loginPassword').addEventListener('keydown', event => {
+            if (event.key === 'Enter') login();
         });
-        loadContracts();
+        init();
     });
+
+    // При открытии страницы спрашиваем сервер, есть ли действующая сессия (cookie)
+    async function init() {
+        try {
+            currentUser = await apiRequest('GET', '/api/auth/me');
+            showApp();
+        } catch (error) {
+            showLogin();
+        }
+    }
+
+    // Единая функция запросов к серверу. Ошибки приходят как {"error": "текст"}: достаём текст и бросаем исключение.
+    // Статус 401 означает, что сессии нет или она истекла: возвращаем пользователя на экран входа.
+    async function apiRequest(method, url, body) {
+        const options = { method: method, headers: {} };
+        if (body !== undefined) {
+            options.headers['Content-Type'] = 'application/json';
+            options.body = JSON.stringify(body);
+        }
+        const response = await fetch(url, options);
+        const text = await response.text();
+        let data = null;
+        try { data = text ? JSON.parse(text) : null; } catch (e) { /* ответ не JSON, покажем как есть */ }
+
+        if (!response.ok) {
+            if (response.status === 401) showLogin();
+            throw new Error(data && data.error ? data.error : (text || 'Ошибка запроса'));
+        }
+        return data;
+    }
+
+    function isAdmin() {
+        return currentUser !== null && currentUser.role === 'ADMIN';
+    }
+
+    // --- ВХОД И ВЫХОД ---
+    function showLogin() {
+        currentUser = null;
+        document.getElementById('appView').classList.add('hidden');
+        document.getElementById('loginView').classList.remove('hidden');
+    }
+
+    function showApp() {
+        document.getElementById('loginView').classList.add('hidden');
+        document.getElementById('appView').classList.remove('hidden');
+        document.getElementById('userInfo').textContent = currentUser.username + ' (' + (ROLE_LABELS[currentUser.role] || currentUser.role) + ')';
+        loadAll();
+    }
+
+    async function login() {
+        const errorBox = document.getElementById('errorMessageLogin');
+        try {
+            currentUser = await apiRequest('POST', '/api/auth/login', {
+                username: document.getElementById('loginUsername').value,
+                password: document.getElementById('loginPassword').value
+            });
+            document.getElementById('loginPassword').value = '';
+            errorBox.innerText = '';
+            showApp();
+        } catch (error) {
+            errorBox.innerText = error.message;
+        }
+    }
+
+    async function logout() {
+        try { await apiRequest('POST', '/api/auth/logout'); } catch (error) { /* всё равно показываем экран входа */ }
+        showLogin();
+    }
+
+    async function loadAll() {
+        await loadOwners();
+        loadApartments();
+        loadApartmentsForDropdown();
+        loadContracts();
+    }
 
     function switchTab(tabName, tabElement) {
         document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -195,28 +300,21 @@
         return Number(value).toFixed(2);
     }
 
-    // Сервер присылает ошибки в виде {"error": "текст"}. Достаём текст и показываем пользователю.
-    function throwServerError(res) {
-        return res.text().then(text => {
-            let message = text;
-            try { message = JSON.parse(text).error || text; } catch (e) { /* пришёл не JSON, показываем как есть */ }
-            throw new Error(message);
-        });
-    }
-
-    // GET-запрос, который при ошибке сервера выбрасывает исключение с текстом из {"error": ...}
-    function fetchJson(url) {
-        return fetch(url).then(res => res.ok ? res.json() : throwServerError(res));
+    function showError(elementId, error) {
+        document.getElementById(elementId).innerText = error.message;
     }
 
     // --- ВЛАДЕЛЬЦЫ ---
-    function loadOwners() {
-        return fetchJson('/api/owners').then(data => {
+    async function loadOwners() {
+        try {
+            const owners = await apiRequest('GET', '/api/owners');
             ownersById = {};
-            data.forEach(owner => { ownersById[owner.id] = owner; });
-            renderOwnersTable(data);
-            fillOwnerSelect(data);
-        }).catch(err => document.getElementById('errorMessageOwner').innerText = err.message);
+            owners.forEach(owner => { ownersById[owner.id] = owner; });
+            renderOwnersTable(owners);
+            fillOwnerSelect(owners);
+        } catch (error) {
+            showError('errorMessageOwner', error);
+        }
     }
 
     function renderOwnersTable(owners) {
@@ -231,7 +329,9 @@
             const actionCell = document.createElement('td');
             actionCell.className = 'actions';
             actionCell.appendChild(createButton('Изменить', 'edit', () => startEditOwner(owner)));
-            actionCell.appendChild(createButton('Удалить', 'danger', () => deleteOwner(owner.id)));
+            if (isAdmin()) {
+                actionCell.appendChild(createButton('Удалить', 'danger', () => deleteOwner(owner.id)));
+            }
             tr.appendChild(actionCell);
 
             tbody.appendChild(tr);
@@ -254,21 +354,20 @@
         }
     }
 
-    function saveOwner() {
+    async function saveOwner() {
         const data = {
             fullName: document.getElementById('ownerFullName').value,
             phone: document.getElementById('ownerPhone').value
         };
         const isEdit = editingOwnerId !== null;
-        const url = isEdit ? '/api/owners/' + editingOwnerId : '/api/owners';
-        fetch(url, { method: isEdit ? 'PUT' : 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) })
-            .then(res => {
-                if (res.ok) {
-                    resetOwnerForm();
-                    return loadOwners().then(loadApartments);
-                } else return throwServerError(res);
-            })
-            .catch(err => document.getElementById('errorMessageOwner').innerText = err.message);
+        try {
+            await apiRequest(isEdit ? 'PUT' : 'POST', isEdit ? '/api/owners/' + editingOwnerId : '/api/owners', data);
+            resetOwnerForm();
+            await loadOwners();
+            loadApartments();
+        } catch (error) {
+            showError('errorMessageOwner', error);
+        }
     }
 
     function startEditOwner(owner) {
@@ -277,7 +376,7 @@
         document.getElementById('ownerPhone').value = owner.phone;
         document.getElementById('ownerFormTitle').textContent = 'Изменить владельца (ID ' + owner.id + ')';
         document.getElementById('ownerSaveButton').textContent = 'Сохранить';
-        document.getElementById('ownerCancelButton').style.display = 'inline-block';
+        document.getElementById('ownerCancelButton').classList.remove('hidden');
         document.getElementById('errorMessageOwner').innerText = '';
     }
 
@@ -287,22 +386,21 @@
         document.getElementById('ownerPhone').value = '';
         document.getElementById('ownerFormTitle').textContent = 'Добавить владельца';
         document.getElementById('ownerSaveButton').textContent = 'Добавить';
-        document.getElementById('ownerCancelButton').style.display = 'none';
+        document.getElementById('ownerCancelButton').classList.add('hidden');
         document.getElementById('errorMessageOwner').innerText = '';
     }
 
-    function deleteOwner(id) {
+    async function deleteOwner(id) {
         if (!confirm('Удалить владельца ' + id + '?')) {
             return;
         }
-        fetch('/api/owners/' + id, { method: 'DELETE' })
-            .then(res => {
-                if (res.ok) {
-                    document.getElementById('errorMessageOwner').innerText = '';
-                    return loadOwners();
-                } else return throwServerError(res);
-            })
-            .catch(err => document.getElementById('errorMessageOwner').innerText = err.message);
+        try {
+            await apiRequest('DELETE', '/api/owners/' + id);
+            document.getElementById('errorMessageOwner').innerText = '';
+            await loadOwners();
+        } catch (error) {
+            showError('errorMessageOwner', error);
+        }
     }
 
     // --- КВАРТИРЫ ---
@@ -322,11 +420,12 @@
         return query ? '?' + query : '';
     }
 
-    function loadApartments() {
-        return fetchJson('/api/apartments' + buildApartmentQuery()).then(data => {
+    async function loadApartments() {
+        try {
+            const apartments = await apiRequest('GET', '/api/apartments' + buildApartmentQuery());
             const tbody = document.getElementById('apartmentsTableBody');
             tbody.innerHTML = '';
-            data.forEach(apt => {
+            apartments.forEach(apt => {
                 const owner = ownersById[apt.ownerId];
                 const tr = document.createElement('tr');
                 tr.appendChild(createCell(apt.id));
@@ -335,18 +434,22 @@
                 tr.appendChild(createCell(formatMoney(apt.pricePerDay)));
                 tr.appendChild(createCell(formatMoney(apt.pricePerMonth)));
                 tr.appendChild(createCell(owner ? owner.fullName + ', ' + owner.phone : 'ID ' + apt.ownerId));
-                tr.appendChild(createCell(STATUS_LABELS[apt.status] || apt.status));
+                tr.appendChild(createCell(APARTMENT_STATUS_LABELS[apt.status] || apt.status));
 
                 const actionCell = document.createElement('td');
                 actionCell.className = 'actions';
                 actionCell.appendChild(createButton('Изменить', 'edit', () => startEditApartment(apt)));
-                actionCell.appendChild(createButton('Удалить', 'danger', () => deleteApartment(apt.id)));
+                if (isAdmin()) {
+                    actionCell.appendChild(createButton('Удалить', 'danger', () => deleteApartment(apt.id)));
+                }
                 tr.appendChild(actionCell);
 
                 tbody.appendChild(tr);
             });
             document.getElementById('errorMessageApt').innerText = '';
-        }).catch(err => document.getElementById('errorMessageApt').innerText = err.message);
+        } catch (error) {
+            showError('errorMessageApt', error);
+        }
     }
 
     function resetFilters() {
@@ -357,8 +460,8 @@
         loadApartments();
     }
 
-    function saveApartment() {
-        // Статус не отправляем: его определяет сервер (новая квартира свободна, дальше его меняют договоры)
+    async function saveApartment() {
+        // Статус не отправляем: его определяет сервер (по действующим договорам)
         const data = {
             ownerId: parseInt(document.getElementById('ownerId').value),
             address: document.getElementById('address').value,
@@ -367,16 +470,14 @@
             pricePerMonth: parseFloat(document.getElementById('priceMonth').value)
         };
         const isEdit = editingApartmentId !== null;
-        const url = isEdit ? '/api/apartments/' + editingApartmentId : '/api/apartments';
-        fetch(url, { method: isEdit ? 'PUT' : 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) })
-            .then(res => {
-                if (res.ok) {
-                    resetApartmentForm();
-                    loadApartments();
-                    loadApartmentsForDropdown();
-                } else return throwServerError(res);
-            })
-            .catch(err => document.getElementById('errorMessageApt').innerText = err.message);
+        try {
+            await apiRequest(isEdit ? 'PUT' : 'POST', isEdit ? '/api/apartments/' + editingApartmentId : '/api/apartments', data);
+            resetApartmentForm();
+            loadApartments();
+            loadApartmentsForDropdown();
+        } catch (error) {
+            showError('errorMessageApt', error);
+        }
     }
 
     function startEditApartment(apt) {
@@ -388,7 +489,7 @@
         document.getElementById('priceMonth').value = apt.pricePerMonth;
         document.getElementById('apartmentFormTitle').textContent = 'Изменить квартиру (ID ' + apt.id + ')';
         document.getElementById('apartmentSaveButton').textContent = 'Сохранить';
-        document.getElementById('apartmentCancelButton').style.display = 'inline-block';
+        document.getElementById('apartmentCancelButton').classList.remove('hidden');
         document.getElementById('errorMessageApt').innerText = '';
         window.scrollTo(0, 0);
     }
@@ -401,74 +502,129 @@
         document.getElementById('priceMonth').value = '';
         document.getElementById('apartmentFormTitle').textContent = 'Добавить квартиру';
         document.getElementById('apartmentSaveButton').textContent = 'Добавить';
-        document.getElementById('apartmentCancelButton').style.display = 'none';
+        document.getElementById('apartmentCancelButton').classList.add('hidden');
         document.getElementById('errorMessageApt').innerText = '';
     }
 
-    function deleteApartment(id) {
+    async function deleteApartment(id) {
         if (!confirm('Удалить квартиру ' + id + '?')) {
             return;
         }
-        fetch('/api/apartments/' + id, { method: 'DELETE' })
-            .then(res => {
-                if (res.ok) {
-                    loadApartments();
-                    loadApartmentsForDropdown();
-                    document.getElementById('errorMessageApt').innerText = '';
-                } else return throwServerError(res);
-            })
-            .catch(err => document.getElementById('errorMessageApt').innerText = err.message);
+        try {
+            await apiRequest('DELETE', '/api/apartments/' + id);
+            document.getElementById('errorMessageApt').innerText = '';
+            loadApartments();
+            loadApartmentsForDropdown();
+        } catch (error) {
+            showError('errorMessageApt', error);
+        }
     }
 
     // --- ДОГОВОРЫ ---
-    function loadContracts() {
-        fetchJson('/api/contracts').then(data => {
+    async function loadContracts() {
+        try {
+            const contracts = await apiRequest('GET', '/api/contracts');
             const tbody = document.getElementById('contractsTableBody');
             tbody.innerHTML = '';
-            data.forEach(c => {
+            contracts.forEach(contract => {
                 const tr = document.createElement('tr');
-                tr.appendChild(createCell(c.id));
-                tr.appendChild(createCell(c.apartmentId));
-                tr.appendChild(createCell(c.clientName));
-                tr.appendChild(createCell(c.startDate));
-                tr.appendChild(createCell(c.endDate));
-                tr.appendChild(createCell(formatMoney(c.totalPrice)));
+                tr.appendChild(createCell(contract.id));
+                tr.appendChild(createCell(contract.apartmentId));
+                tr.appendChild(createCell(contract.clientName));
+                tr.appendChild(createCell(contract.startDate));
+                tr.appendChild(createCell(contract.endDate));
+                tr.appendChild(createCell(formatMoney(contract.totalPrice)));
+
+                const statusCell = createCell(CONTRACT_STATUS_LABELS[contract.status] || contract.status);
+                statusCell.className = 'status-' + contract.status;
+                tr.appendChild(statusCell);
+
+                // Действия зависят от статуса: действующий договор можно завершить или отменить,
+                // а закрытый (завершённый или отменённый) может удалить только администратор
+                const actionCell = document.createElement('td');
+                actionCell.className = 'actions';
+                if (contract.status === 'ACTIVE') {
+                    actionCell.appendChild(createButton('Завершить', 'edit', () => changeContractStatus(contract.id, 'COMPLETED')));
+                    actionCell.appendChild(createButton('Отменить', 'secondary', () => changeContractStatus(contract.id, 'CANCELLED')));
+                } else if (isAdmin()) {
+                    actionCell.appendChild(createButton('Удалить', 'danger', () => deleteContract(contract.id)));
+                }
+                tr.appendChild(actionCell);
+
                 tbody.appendChild(tr);
             });
-        }).catch(err => document.getElementById('errorMessageContract').innerText = err.message);
+        } catch (error) {
+            showError('errorMessageContract', error);
+        }
     }
 
-    // Для договора нужны только свободные квартиры: отбор по статусу делает сервер (SQL WHERE), а не JavaScript
-    function loadApartmentsForDropdown() {
-        fetchJson('/api/apartments?status=FREE').then(data => {
+    // В списке договора показываем все квартиры: свободна ли квартира на выбранные даты, решает сервер
+    async function loadApartmentsForDropdown() {
+        try {
+            const apartments = await apiRequest('GET', '/api/apartments');
             const select = document.getElementById('contractApartmentId');
+            const selected = select.value;
             select.innerHTML = '<option value="">Выберите квартиру</option>';
-            data.forEach(apt => {
+            apartments.forEach(apt => {
                 const opt = document.createElement('option');
                 opt.value = apt.id;
                 opt.textContent = `ID ${apt.id}: ${apt.address} (${formatMoney(apt.pricePerDay)} руб/сут, ${formatMoney(apt.pricePerMonth)} руб/мес)`;
                 select.appendChild(opt);
             });
-        }).catch(err => document.getElementById('errorMessageContract').innerText = err.message);
+            select.value = selected;
+        } catch (error) {
+            showError('errorMessageContract', error);
+        }
     }
 
-    function addContract() {
+    async function addContract() {
         const data = {
             apartmentId: parseInt(document.getElementById('contractApartmentId').value),
             clientName: document.getElementById('clientName').value,
             startDate: document.getElementById('startDate').value,
             endDate: document.getElementById('endDate').value
         };
-        fetch('/api/contracts', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) })
-            .then(res => {
-                if (res.ok) {
-                    loadContracts();
-                    loadApartments();
-                    loadApartmentsForDropdown();
-                    document.getElementById('errorMessageContract').innerText = '';
-                } else return throwServerError(res);
-            })
-            .catch(err => document.getElementById('errorMessageContract').innerText = err.message);
+        try {
+            await apiRequest('POST', '/api/contracts', data);
+            document.getElementById('errorMessageContract').innerText = '';
+            reloadAfterContractChange();
+        } catch (error) {
+            showError('errorMessageContract', error);
+        }
+    }
+
+    async function changeContractStatus(id, newStatus) {
+        const action = newStatus === 'CANCELLED' ? 'отменить' : 'завершить';
+        if (!confirm('Точно ' + action + ' договор ' + id + '?')) {
+            return;
+        }
+        try {
+            await apiRequest('PUT', '/api/contracts/' + id + '/status', { status: newStatus });
+            document.getElementById('errorMessageContract').innerText = '';
+            reloadAfterContractChange();
+        } catch (error) {
+            showError('errorMessageContract', error);
+        }
+    }
+
+    async function deleteContract(id) {
+        if (!confirm('Удалить договор ' + id + '?')) {
+            return;
+        }
+        try {
+            await apiRequest('DELETE', '/api/contracts/' + id);
+            document.getElementById('errorMessageContract').innerText = '';
+            loadContracts();
+        } catch (error) {
+            showError('errorMessageContract', error);
+        }
+    }
+
+    // Статус договора влияет на статус квартиры, поэтому обновляем и договоры, и квартиры
+    function reloadAfterContractChange() {
+        loadContracts();
+        loadApartments();
+        loadApartmentsForDropdown();
     }
 </script>
 </body>

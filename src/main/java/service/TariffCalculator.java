@@ -9,7 +9,8 @@ import java.time.Period;
 
 /**
  * Расчёт стоимости аренды: полные месяцы считаются по цене за месяц,
- * остаток дней - по цене за сутки. Дата окончания в расчёт не входит (считаются ночи).
+ * остаток дней - по цене за сутки. День окончания в расчёт не входит (считаются ночи).
+ * Что дата окончания позже даты начала, проверяет ContractServiceImpl.
  */
 public class TariffCalculator {
     private static final int MONEY_SCALE = 2;
@@ -18,9 +19,6 @@ public class TariffCalculator {
         Period period = Period.between(startDate, endDate);
         long months = period.toTotalMonths();
         long days = period.getDays();
-        if (months == 0 && days == 0) {
-            days = 1; // начало и конец в один день: минимум одни сутки
-        }
 
         BigDecimal monthsCost = apartment.getPricePerMonth().multiply(BigDecimal.valueOf(months));
         BigDecimal daysCost = apartment.getPricePerDay().multiply(BigDecimal.valueOf(days));

@@ -1,10 +1,13 @@
 package web.handlers;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
+import exception.AccessDeniedException;
+import exception.AuthenticationException;
 import exception.EntityNotFoundException;
 import exception.ValidationException;
 import org.slf4j.Logger;
@@ -17,6 +20,7 @@ import java.net.HttpURLConnection;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -33,6 +37,8 @@ public abstract class BaseHandler implements HttpHandler {
     protected static final String HTTP_PUT_METHOD = "PUT";
     protected static final String HTTP_DELETE_METHOD = "DELETE";
 
+    protected static final String SESSION_COOKIE_NAME = "SESSION";
+
     private static final String CONTENT_TYPE_JSON = "application/json; charset=UTF-8";
     private static final String ERROR_FIELD = "error";
     private static final Gson ERROR_GSON = new Gson();
@@ -43,6 +49,10 @@ public abstract class BaseHandler implements HttpHandler {
             handleRequest(exchange);
         } catch (ValidationException exception) {
             sendError(exchange, HttpURLConnection.HTTP_BAD_REQUEST, exception.getMessage());
+        } catch (AuthenticationException exception) {
+            sendError(exchange, HttpURLConnection.HTTP_UNAUTHORIZED, exception.getMessage());
+        } catch (AccessDeniedException exception) {
+            sendError(exchange, HttpURLConnection.HTTP_FORBIDDEN, exception.getMessage());
         } catch (EntityNotFoundException exception) {
             sendError(exchange, HttpURLConnection.HTTP_NOT_FOUND, exception.getMessage());
         } catch (Exception exception) {
@@ -74,6 +84,40 @@ public abstract class BaseHandler implements HttpHandler {
 
     protected JsonObject parseJsonObject(Gson gson, String body) {
         return parseJson(gson, body, JsonObject.class);
+    }
+
+    // Возвращает поле JSON или сообщает пользователю, какое поле не заполнено
+    protected JsonElement requireField(JsonObject json, String field, String label) {
+        JsonElement element = json.get(field);
+        if (element == null || element.isJsonNull()) {
+            throw new ValidationException("Не заполнено поле: " + label);
+        }
+        return element;
+    }
+
+    protected String requireString(JsonObject json, String field, String label) {
+        try {
+            return requireField(json, field, label).getAsString();
+        } catch (IllegalStateException | UnsupportedOperationException exception) {
+            throw new ValidationException("Некорректное значение поля: " + label);
+        }
+    }
+
+    // Токен сессии лежит в cookie: "Cookie: SESSION=abc; другие=..."
+    protected String readSessionToken(HttpExchange exchange) {
+        List<String> cookieHeaders = exchange.getRequestHeaders().get("Cookie");
+        if (cookieHeaders == null) {
+            return null;
+        }
+        for (String header : cookieHeaders) {
+            for (String part : header.split(";")) {
+                String[] nameAndValue = part.trim().split("=", 2);
+                if (nameAndValue.length == 2 && SESSION_COOKIE_NAME.equals(nameAndValue[0])) {
+                    return nameAndValue[1];
+                }
+            }
+        }
+        return null;
     }
 
     // true для адреса вида /api/owners или /api/owners/ (без ID в конце)

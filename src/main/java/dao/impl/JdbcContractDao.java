@@ -4,6 +4,7 @@ import dao.ContractDao;
 import db.DatabaseConnection;
 import exception.DatabaseException;
 import model.Contract;
+import model.ContractStatus;
 
 import java.sql.*;
 import java.time.LocalDate;
@@ -12,11 +13,19 @@ import java.util.List;
 import java.util.Optional;
 
 public class JdbcContractDao implements ContractDao {
-    private static final String INSERT_CONTRACT_SQL = "INSERT INTO contracts (apartment_id, client_name, start_date, end_date, total_price) VALUES (?, ?, ?, ?, ?)";
-    private static final String SELECT_CONTRACT_BY_ID_SQL = "SELECT id, apartment_id, client_name, start_date, end_date, total_price FROM contracts WHERE id = ?";
-    private static final String SELECT_ALL_CONTRACTS_SQL = "SELECT id, apartment_id, client_name, start_date, end_date, total_price FROM contracts";
+    private static final String INSERT_CONTRACT_SQL = "INSERT INTO contracts (apartment_id, client_name, start_date, end_date, total_price, status) VALUES (?, ?, ?, ?, ?, ?)";
+    private static final String SELECT_CONTRACTS_SQL = "SELECT id, apartment_id, client_name, start_date, end_date, total_price, status FROM contracts";
+    private static final String SELECT_CONTRACT_BY_ID_SQL = SELECT_CONTRACTS_SQL + " WHERE id = ?";
+    private static final String SELECT_ALL_CONTRACTS_SQL = SELECT_CONTRACTS_SQL + " ORDER BY id DESC";
+    private static final String UPDATE_STATUS_SQL = "UPDATE contracts SET status = ? WHERE id = ?";
     private static final String DELETE_CONTRACT_SQL = "DELETE FROM contracts WHERE id = ?";
     private static final String EXISTS_BY_APARTMENT_SQL = "SELECT 1 FROM contracts WHERE apartment_id = ? LIMIT 1";
+    private static final String EXISTS_ACTIVE_BY_APARTMENT_SQL = "SELECT 1 FROM contracts WHERE apartment_id = ? AND status = ? LIMIT 1";
+
+    // Периоды [начало, конец) пересекаются, если начало каждого раньше конца другого.
+    // Даты хранятся как текст ISO-8601 (yyyy-MM-dd), и сравнение строк даёт тот же порядок, что и сравнение дат.
+    private static final String EXISTS_OVERLAPPING_SQL =
+            "SELECT 1 FROM contracts WHERE apartment_id = ? AND status = ? AND start_date < ? AND end_date > ? LIMIT 1";
 
     @Override
     public void create(Contract contract) {
@@ -27,6 +36,7 @@ public class JdbcContractDao implements ContractDao {
             statement.setString(3, contract.getStartDate().toString());
             statement.setString(4, contract.getEndDate().toString());
             statement.setBigDecimal(5, contract.getTotalPrice());
+            statement.setString(6, contract.getStatus().name());
             statement.executeUpdate();
         } catch (SQLException exception) {
             throw new DatabaseException("Failed to create contract", exception);
@@ -65,6 +75,18 @@ public class JdbcContractDao implements ContractDao {
     }
 
     @Override
+    public void updateStatus(int id, ContractStatus status) {
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(UPDATE_STATUS_SQL)) {
+            statement.setString(1, status.name());
+            statement.setInt(2, id);
+            statement.executeUpdate();
+        } catch (SQLException exception) {
+            throw new DatabaseException("Failed to update contract status", exception);
+        }
+    }
+
+    @Override
     public void delete(int id) {
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(DELETE_CONTRACT_SQL)) {
@@ -88,6 +110,36 @@ public class JdbcContractDao implements ContractDao {
         }
     }
 
+    @Override
+    public boolean existsActiveByApartmentId(int apartmentId) {
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(EXISTS_ACTIVE_BY_APARTMENT_SQL)) {
+            statement.setInt(1, apartmentId);
+            statement.setString(2, ContractStatus.ACTIVE.name());
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next();
+            }
+        } catch (SQLException exception) {
+            throw new DatabaseException("Failed to check active contracts of apartment", exception);
+        }
+    }
+
+    @Override
+    public boolean existsOverlapping(int apartmentId, LocalDate startDate, LocalDate endDate) {
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(EXISTS_OVERLAPPING_SQL)) {
+            statement.setInt(1, apartmentId);
+            statement.setString(2, ContractStatus.ACTIVE.name());
+            statement.setString(3, endDate.toString());   // start_date существующего < конца нового
+            statement.setString(4, startDate.toString()); // end_date существующего > начала нового
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next();
+            }
+        } catch (SQLException exception) {
+            throw new DatabaseException("Failed to check overlapping contracts", exception);
+        }
+    }
+
     private Contract mapResultSetToContract(ResultSet resultSet) throws SQLException {
         Contract contract = new Contract();
         contract.setId(resultSet.getInt("id"));
@@ -96,6 +148,7 @@ public class JdbcContractDao implements ContractDao {
         contract.setStartDate(LocalDate.parse(resultSet.getString("start_date")));
         contract.setEndDate(LocalDate.parse(resultSet.getString("end_date")));
         contract.setTotalPrice(resultSet.getBigDecimal("total_price"));
+        contract.setStatus(ContractStatus.valueOf(resultSet.getString("status")));
         return contract;
     }
 }

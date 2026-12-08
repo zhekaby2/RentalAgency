@@ -22,6 +22,11 @@ public final class InputValidator {
     // Адрес: начинается с буквы или цифры, дальше буквы, цифры, пробел и знаки . , / ( ) № -. Всего 4-200 символов
     private static final Pattern ADDRESS_PATTERN = Pattern.compile("^[\\p{L}\\p{N}][\\p{L}\\p{N} .,/()№-]{3,199}$");
 
+    // Логин: латиница, цифры, подчёркивание, точка, дефис. 3-30 символов
+    private static final Pattern USERNAME_PATTERN = Pattern.compile("^[A-Za-z0-9_.-]{3,30}$");
+
+    private static final int MIN_PASSWORD_LENGTH = 8;
+    private static final int MAX_PASSWORD_LENGTH = 100;
     private static final int MAX_MONEY_SCALE = 2;
 
     private InputValidator() {}
@@ -49,6 +54,25 @@ public final class InputValidator {
             throw new ValidationException("Адрес заполнен неверно: допустимы буквы, цифры, пробел и знаки . , / ( ) № - (4-200 символов)");
         }
         return trimmed;
+    }
+
+    public static String requireUsername(String value) {
+        String trimmed = requireNotBlank(value, "Логин");
+        if (!USERNAME_PATTERN.matcher(trimmed).matches()) {
+            throw new ValidationException("Логин заполнен неверно: допустимы латиница, цифры, символы _ . - (3-30 символов)");
+        }
+        return trimmed;
+    }
+
+    // Пароль не обрезается: пробелы по краям могут быть его частью
+    public static String requirePassword(String value) {
+        if (value == null || value.isEmpty()) {
+            throw new ValidationException("Поле «Пароль» не заполнено");
+        }
+        if (value.length() < MIN_PASSWORD_LENGTH || value.length() > MAX_PASSWORD_LENGTH) {
+            throw new ValidationException("Пароль должен быть от " + MIN_PASSWORD_LENGTH + " до " + MAX_PASSWORD_LENGTH + " символов");
+        }
+        return value;
     }
 
     // Денежная сумма: задана, больше нуля, не больше максимума, не больше двух знаков после запятой

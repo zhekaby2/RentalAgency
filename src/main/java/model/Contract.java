@@ -10,15 +10,17 @@ public class Contract {
     private LocalDate startDate;
     private LocalDate endDate;
     private BigDecimal totalPrice;
+    private ContractStatus status;
 
     public Contract() {}
 
-    public Contract(int apartmentId, String clientName, LocalDate startDate, LocalDate endDate, BigDecimal totalPrice) {
+    public Contract(int apartmentId, String clientName, LocalDate startDate, LocalDate endDate, BigDecimal totalPrice, ContractStatus status) {
         this.apartmentId = apartmentId;
         this.clientName = clientName;
         this.startDate = startDate;
         this.endDate = endDate;
         this.totalPrice = totalPrice;
+        this.status = status;
     }
 
     // Геттеры и сеттеры
@@ -34,4 +36,6 @@ public class Contract {
     public void setEndDate(LocalDate endDate) { this.endDate = endDate; }
     public BigDecimal getTotalPrice() { return totalPrice; }
     public void setTotalPrice(BigDecimal totalPrice) { this.totalPrice = totalPrice; }
+    public ContractStatus getStatus() { return status; }
+    public void setStatus(ContractStatus status) { this.status = status; }
 }

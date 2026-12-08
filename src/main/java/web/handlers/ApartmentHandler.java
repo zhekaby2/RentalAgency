@@ -4,28 +4,31 @@ import com.google.gson.Gson;
 import com.sun.net.httpserver.HttpExchange;
 import dto.ApartmentFilter;
 import dto.ApartmentSort;
+import dto.AuthenticatedUser;
 import model.Apartment;
 import model.ApartmentStatus;
 import service.ApartmentService;
+import service.AuthService;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.util.List;
 import java.util.Map;
 
-public class ApartmentHandler extends BaseHandler {
+public class ApartmentHandler extends SecuredHandler {
     private static final String BASE_PATH = "/api/apartments";
 
     private final ApartmentService apartmentService;
     private final Gson gson;
 
-    public ApartmentHandler(ApartmentService apartmentService) {
+    public ApartmentHandler(ApartmentService apartmentService, AuthService authService) {
+        super(authService);
         this.apartmentService = apartmentService;
         this.gson = new Gson();
     }
 
     @Override
-    protected void handleRequest(HttpExchange exchange) throws IOException {
+    protected void handleSecured(HttpExchange exchange, AuthenticatedUser user) throws IOException {
         String method = exchange.getRequestMethod();
         String path = exchange.getRequestURI().getPath();
 
@@ -36,6 +39,7 @@ public class ApartmentHandler extends BaseHandler {
         } else if (HTTP_PUT_METHOD.equalsIgnoreCase(method)) {
             handlePut(exchange, path);
         } else if (HTTP_DELETE_METHOD.equalsIgnoreCase(method)) {
+            requireAdmin(user);
             handleDelete(exchange, path);
         } else {
             sendError(exchange, HttpURLConnection.HTTP_BAD_METHOD, "Метод не поддерживается");

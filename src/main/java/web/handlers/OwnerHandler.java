@@ -2,26 +2,29 @@ package web.handlers;
 
 import com.google.gson.Gson;
 import com.sun.net.httpserver.HttpExchange;
+import dto.AuthenticatedUser;
 import model.Owner;
+import service.AuthService;
 import service.OwnerService;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.util.List;
 
-public class OwnerHandler extends BaseHandler {
+public class OwnerHandler extends SecuredHandler {
     private static final String BASE_PATH = "/api/owners";
 
     private final OwnerService ownerService;
     private final Gson gson;
 
-    public OwnerHandler(OwnerService ownerService) {
+    public OwnerHandler(OwnerService ownerService, AuthService authService) {
+        super(authService);
         this.ownerService = ownerService;
         this.gson = new Gson();
     }
 
     @Override
-    protected void handleRequest(HttpExchange exchange) throws IOException {
+    protected void handleSecured(HttpExchange exchange, AuthenticatedUser user) throws IOException {
         String method = exchange.getRequestMethod();
         String path = exchange.getRequestURI().getPath();
 
@@ -32,6 +35,7 @@ public class OwnerHandler extends BaseHandler {
         } else if (HTTP_PUT_METHOD.equalsIgnoreCase(method)) {
             handlePut(exchange, path);
         } else if (HTTP_DELETE_METHOD.equalsIgnoreCase(method)) {
+            requireAdmin(user);
             handleDelete(exchange, path);
         } else {
             sendError(exchange, HttpURLConnection.HTTP_BAD_METHOD, "Метод не поддерживается");
