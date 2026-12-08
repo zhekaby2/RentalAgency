@@ -66,6 +66,7 @@
         <div class="tab active" onclick="switchTab('apartments', this)">Квартиры</div>
         <div class="tab" onclick="switchTab('owners', this)">Владельцы</div>
         <div class="tab" onclick="switchTab('contracts', this)">Договоры</div>
+        <div class="tab" onclick="switchTab('reports', this)">Отчёты</div>
     </div>
 
     <!-- ВКЛАДКА КВАРТИРЫ -->
@@ -175,6 +176,50 @@
             <tbody id="contractsTableBody"></tbody>
         </table>
     </div>
+
+    <!-- ВКЛАДКА ОТЧЁТЫ -->
+    <div id="tab-reports" class="content">
+        <div id="errorMessageReports" class="error"></div>
+
+        <div class="panel">
+            <h3>Доход по владельцам</h3>
+            <div class="hint">Считаются договоры в статусах «Действует» и «Завершён», отменённые не учитываются. Владельцы без договоров показаны с нулями.</div>
+            <button onclick="downloadCsv('/api/reports/owner-income/csv', 'owner-income.csv')">Скачать CSV</button>
+            <table>
+                <thead><tr><th>ID</th><th>Владелец</th><th>Договоров</th><th>Сумма, руб</th></tr></thead>
+                <tbody id="ownerIncomeTableBody"></tbody>
+            </table>
+        </div>
+
+        <div class="panel">
+            <h3>Рейтинг квартир</h3>
+            <div class="hint">Квартиры по числу договоров (без отменённых), при равенстве по сумме. В рейтинг попадают квартиры, у которых договоров не меньше указанного числа.</div>
+            <div class="filters">
+                <div>
+                    <label for="ratingMinContracts">Минимум договоров</label>
+                    <input type="number" id="ratingMinContracts" min="1" value="1">
+                </div>
+            </div>
+            <div style="margin-top: 10px;">
+                <button onclick="loadApartmentRatingReport()">Показать</button>
+                <button onclick="downloadApartmentRatingCsv()">Скачать CSV</button>
+            </div>
+            <table>
+                <thead><tr><th>ID</th><th>Адрес</th><th>Комнат</th><th>Владелец</th><th>Договоров</th><th>Сумма, руб</th></tr></thead>
+                <tbody id="apartmentRatingTableBody"></tbody>
+            </table>
+        </div>
+
+        <div class="panel">
+            <h3>Квартиры по числу комнат</h3>
+            <div class="hint">Количество квартир и цена за сутки (средняя, минимальная, максимальная) в разрезе числа комнат.</div>
+            <button onclick="downloadCsv('/api/reports/rooms-stats/csv', 'rooms-stats.csv')">Скачать CSV</button>
+            <table>
+                <thead><tr><th>Комнат</th><th>Квартир</th><th>Средняя цена/сутки</th><th>Минимальная</th><th>Максимальная</th></tr></thead>
+                <tbody id="roomsStatsTableBody"></tbody>
+            </table>
+        </div>
+    </div>
 </div>
 
 <script>
@@ -278,6 +323,9 @@
         document.querySelectorAll('.content').forEach(c => c.classList.remove('active'));
         tabElement.classList.add('active');
         document.getElementById('tab-' + tabName).classList.add('active');
+        if (tabName === 'reports') {
+            loadReports();
+        }
     }
 
     // Создаёт ячейку таблицы. textContent вставляет данные как обычный текст,
@@ -625,6 +673,110 @@
         loadContracts();
         loadApartments();
         loadApartmentsForDropdown();
+    }
+
+    // --- ОТЧЁТЫ ---
+    // Для каждой колонки таблицы: функция, которая достаёт значение из строки отчёта
+    const OWNER_INCOME_COLUMNS = [
+        row => row.ownerId,
+        row => row.ownerName,
+        row => row.contractsCount,
+        row => formatMoney(row.totalIncome)
+    ];
+    const APARTMENT_RATING_COLUMNS = [
+        row => row.apartmentId,
+        row => row.address,
+        row => row.rooms,
+        row => row.ownerName,
+        row => row.contractsCount,
+        row => formatMoney(row.totalIncome)
+    ];
+    const ROOMS_STATS_COLUMNS = [
+        row => row.rooms,
+        row => row.apartmentsCount,
+        row => formatMoney(row.avgPricePerDay),
+        row => formatMoney(row.minPricePerDay),
+        row => formatMoney(row.maxPricePerDay)
+    ];
+
+    function loadReports() {
+        loadOwnerIncomeReport();
+        loadApartmentRatingReport();
+        loadRoomsStatsReport();
+    }
+
+    async function loadOwnerIncomeReport() {
+        await loadReport('/api/reports/owner-income', 'ownerIncomeTableBody', OWNER_INCOME_COLUMNS);
+    }
+
+    async function loadApartmentRatingReport() {
+        await loadReport('/api/reports/apartment-rating' + buildRatingQuery(), 'apartmentRatingTableBody', APARTMENT_RATING_COLUMNS);
+    }
+
+    async function loadRoomsStatsReport() {
+        await loadReport('/api/reports/rooms-stats', 'roomsStatsTableBody', ROOMS_STATS_COLUMNS);
+    }
+
+    async function loadReport(url, tbodyId, columns) {
+        try {
+            const rows = await apiRequest('GET', url);
+            renderReportTable(tbodyId, rows, columns);
+            document.getElementById('errorMessageReports').innerText = '';
+        } catch (error) {
+            showError('errorMessageReports', error);
+        }
+    }
+
+    function renderReportTable(tbodyId, rows, columns) {
+        const tbody = document.getElementById(tbodyId);
+        tbody.innerHTML = '';
+        if (rows.length === 0) {
+            const tr = document.createElement('tr');
+            const td = createCell('Нет данных');
+            td.colSpan = columns.length;
+            tr.appendChild(td);
+            tbody.appendChild(tr);
+            return;
+        }
+        rows.forEach(row => {
+            const tr = document.createElement('tr');
+            columns.forEach(getValue => tr.appendChild(createCell(getValue(row))));
+            tbody.appendChild(tr);
+        });
+    }
+
+    // Пустое поле не отправляем: сервер подставит значение по умолчанию (1)
+    function buildRatingQuery() {
+        const value = document.getElementById('ratingMinContracts').value.trim();
+        return value === '' ? '' : '?minContracts=' + encodeURIComponent(value);
+    }
+
+    function downloadApartmentRatingCsv() {
+        downloadCsv('/api/reports/apartment-rating/csv' + buildRatingQuery(), 'apartment-rating.csv');
+    }
+
+    // Скачивание через fetch: браузер сам прикладывает cookie сессии, а ошибку (400, 401) мы показываем на странице
+    // вместо того, чтобы открывать JSON с ошибкой как документ. blob() отдаёт байты как есть, BOM остаётся в файле.
+    async function downloadCsv(url, fileName) {
+        try {
+            const response = await fetch(url);
+            if (!response.ok) {
+                if (response.status === 401) showLogin();
+                const text = await response.text();
+                let message = 'Ошибка запроса';
+                try { message = JSON.parse(text).error || message; } catch (e) { /* ответ не JSON */ }
+                throw new Error(message);
+            }
+            const blob = await response.blob();
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = fileName;
+            link.click();
+            URL.revokeObjectURL(link.href);
+            document.getElementById('errorMessageReports').innerText = '';
+        } catch (error) {
+            showError('errorMessageReports', error);
+        }
     }
 </script>
 </body>

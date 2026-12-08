@@ -6,9 +6,11 @@ import org.slf4j.LoggerFactory;
 import service.ApartmentService;
 import service.AuthService;
 import service.OwnerService;
+import service.ReportService;
 import web.handlers.ApartmentHandler;
 import web.handlers.AuthHandler;
 import web.handlers.OwnerHandler;
+import web.handlers.ReportHandler;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -26,6 +28,7 @@ public class WebServer {
     private static final String API_APARTMENTS_PATH = "/api/apartments";
     private static final String API_OWNERS_PATH = "/api/owners";
     private static final String API_CONTRACTS_PATH = "/api/contracts";
+    private static final String API_REPORTS_PATH = "/api/reports";
     private static final String API_AUTH_PATH = "/api/auth";
     private static final String ROOT_PATH = "/";
     private static final String INDEX_HTML_PATH = "static/index.html";
@@ -36,14 +39,16 @@ public class WebServer {
     private final ContractService contractService;
     private final OwnerService ownerService;
     private final AuthService authService;
+    private final ReportService reportService;
 
     public WebServer(int port, ApartmentService apartmentService, ContractService contractService,
-                     OwnerService ownerService, AuthService authService) {
+                     OwnerService ownerService, AuthService authService, ReportService reportService) {
         this.port = port;
         this.apartmentService = apartmentService;
         this.contractService = contractService;
         this.ownerService = ownerService;
         this.authService = authService;
+        this.reportService = reportService;
     }
 
     public void start() throws IOException {
@@ -53,6 +58,7 @@ public class WebServer {
         server.createContext(API_APARTMENTS_PATH, new ApartmentHandler(apartmentService, authService));
         server.createContext(API_OWNERS_PATH, new OwnerHandler(ownerService, authService));
         server.createContext(API_CONTRACTS_PATH, new ContractHandler(contractService, authService));
+        server.createContext(API_REPORTS_PATH, new ReportHandler(reportService, authService));
 
         server.createContext(ROOT_PATH, exchange -> {
             String path = exchange.getRequestURI().getPath();
